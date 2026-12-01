@@ -14,16 +14,23 @@
     <ProjectReference Include="..\Auralizer.Application\Auralizer.Application.csproj" />
   </ItemGroup>
 
-  <ItemGroup>
-    <None Include="$(NativeArtifactsDir)AuralizerEngine.dll"
-          Condition="Exists('$(NativeArtifactsDir)AuralizerEngine.dll')">
-      <Link>AuralizerEngine.dll</Link>
-      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
-    </None>
-    <None Include="$(NativeArtifactsDir)plugins\reverb\*.dll"
-          Condition="Exists('$(NativeArtifactsDir)plugins\reverb')">
-      <Link>plugins\reverb\%(Filename)%(Extension)</Link>
-      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
-    </None>
-  </ItemGroup>
+  <Target Name="IncludeNativeRuntimeBinaries" BeforeTargets="AssignTargetPaths">
+    <ItemGroup>
+      <None Include="$(NativeArtifactsDir)AuralizerEngine.dll"
+            Condition="Exists('$(NativeArtifactsDir)AuralizerEngine.dll')">
+        <Link>AuralizerEngine.dll</Link>
+        <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      </None>
+      <None Include="$(NativeArtifactsDir)phonon.dll"
+            Condition="Exists('$(NativeArtifactsDir)phonon.dll')">
+        <Link>phonon.dll</Link>
+        <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      </None>
+      <None Include="$(NativeArtifactsDir)plugins\reverb\*.dll"
+            Condition="Exists('$(NativeArtifactsDir)plugins\reverb')">
+        <Link>plugins\reverb\%(Filename)%(Extension)</Link>
+        <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      </None>
+    </ItemGroup>
+  </Target>
 </Project>

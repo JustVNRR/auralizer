@@ -46,13 +46,18 @@
       <SDLCheck>true</SDLCheck>
       <ConformanceMode>true</ConformanceMode>
       <LanguageStandard>stdcpp20</LanguageStandard>
-      <AdditionalIncludeDirectories>$(ProjectDir)include;$(RepoRoot)native\reverb_api\include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
-      <PreprocessorDefinitions>WIN32;_DEBUG;AURALIZER_ENGINE_EXPORTS;_WINDOWS;_USRDLL;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <AdditionalIncludeDirectories>$(ProjectDir)include;$(RepoRoot)native\reverb_api\include;$(RepoRoot)native\third_party\miniaudio;$(RepoRoot)native\third_party\steamaudio\include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>WIN32;_DEBUG;AURALIZER_ENGINE_EXPORTS;_WINDOWS;_USRDLL;_CRT_SECURE_NO_WARNINGS;%(PreprocessorDefinitions)</PreprocessorDefinitions>
     </ClCompile>
     <Link>
       <SubSystem>Windows</SubSystem>
       <GenerateDebugInformation>true</GenerateDebugInformation>
+      <AdditionalLibraryDirectories>$(RepoRoot)native\third_party\steamaudio\lib\windows-x64;%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
+      <AdditionalDependencies>phonon.lib;%(AdditionalDependencies)</AdditionalDependencies>
     </Link>
+    <PostBuildEvent>
+      <Command>copy /Y "$(RepoRoot)native\third_party\steamaudio\lib\windows-x64\phonon.dll" "$(OutDir)phonon.dll" &gt;nul</Command>
+    </PostBuildEvent>
   </ItemDefinitionGroup>
   <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Release|x64'">
     <ClCompile>
@@ -63,22 +68,35 @@
       <SDLCheck>true</SDLCheck>
       <ConformanceMode>true</ConformanceMode>
       <LanguageStandard>stdcpp20</LanguageStandard>
-      <AdditionalIncludeDirectories>$(ProjectDir)include;$(RepoRoot)native\reverb_api\include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
-      <PreprocessorDefinitions>WIN32;NDEBUG;AURALIZER_ENGINE_EXPORTS;_WINDOWS;_USRDLL;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <AdditionalIncludeDirectories>$(ProjectDir)include;$(RepoRoot)native\reverb_api\include;$(RepoRoot)native\third_party\miniaudio;$(RepoRoot)native\third_party\steamaudio\include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>WIN32;NDEBUG;AURALIZER_ENGINE_EXPORTS;_WINDOWS;_USRDLL;_CRT_SECURE_NO_WARNINGS;%(PreprocessorDefinitions)</PreprocessorDefinitions>
     </ClCompile>
     <Link>
       <SubSystem>Windows</SubSystem>
       <EnableCOMDATFolding>true</EnableCOMDATFolding>
       <OptimizeReferences>true</OptimizeReferences>
       <GenerateDebugInformation>true</GenerateDebugInformation>
+      <AdditionalLibraryDirectories>$(RepoRoot)native\third_party\steamaudio\lib\windows-x64;%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
+      <AdditionalDependencies>phonon.lib;%(AdditionalDependencies)</AdditionalDependencies>
     </Link>
+    <PostBuildEvent>
+      <Command>copy /Y "$(RepoRoot)native\third_party\steamaudio\lib\windows-x64\phonon.dll" "$(OutDir)phonon.dll" &gt;nul</Command>
+    </PostBuildEvent>
   </ItemDefinitionGroup>
+  <Target Name="EnsureNativeDeps" BeforeTargets="PrepareForBuild"
+          Condition="!Exists('$(RepoRoot)native\third_party\miniaudio\miniaudio.h') or !Exists('$(RepoRoot)native\third_party\steamaudio\include\phonon.h')">
+    <Exec Command="powershell -ExecutionPolicy Bypass -File &quot;$(RepoRoot)scripts\fetch-native-deps.ps1&quot;" />
+  </Target>
   <ItemGroup>
     <ClInclude Include="include\auralizer_engine_api.h" />
     <ClInclude Include="..\reverb_api\include\auralizer\reverb_plugin_api.h" />
+    <ClInclude Include="src\audio_engine.h" />
+    <ClInclude Include="src\spsc_queue.h" />
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="src\engine_api.cpp" />
+    <ClCompile Include="src\audio_engine.cpp" />
+    <ClCompile Include="src\miniaudio_impl.cpp" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
 </Project>

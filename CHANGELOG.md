@@ -6,6 +6,24 @@ Le format repose sur [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), e
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-01 — Sprint 2 : Moteur audio C++20, binaural SOFA, WASAPI et horloge Concert
+
+### Ajouté
+- **Moteur audio natif C++20 (`AuralizerEngine.dll`)** :
+  - Intégration de **miniaudio (`0.11.26`)** pour l'énumération des périphériques et la sortie temps réel **WASAPI** faible latence ainsi que le décodage/rééchantillonnage WAV.
+  - Intégration de **Valve Steam Audio (`libphonon v4.8.1`)** : spatialisation binaurale directe avec interpolation bilinéaire, atténuation par distance, chargement à chaud des profils `.sofa` (ou HRTF par défaut), et mise à jour de la transformation auditeur.
+  - Architecture temps réel **lock-free** (files circulaires SPSC `spsc_queue.h`, zéro allocation et zéro mutex dans le thread audio, libération différée sur le thread de contrôle).
+  - **Horloge maître « Concert »** : lecture synchronisée à l'échantillon près jusqu'à 64 voix (`ConcertPlay`, `ConcertPause`, `ConcertStop`, `ConcertSeek`) et contrôles individuels (`Play`, `Mute`, `Solo`, `Loop`, `GainDb`, `Position`).
+  - Mode de rendu **offline** déterministe (`auralizer_engine_render_offline`) et métriques temps réel (`AuralizerEngineStats`).
+- **Pont C# (`IAudioEnginePort` / `NativeEngineBridge`)** :
+  - Extension complète des bindings `[LibraryImport]` et copie automatique fiable des binaires natifs (`AuralizerEngine.dll`, `phonon.dll`, plugins réverb) vers les sorties C#.
+- **Outillage & CI** :
+  - Script [scripts/fetch-native-deps.ps1](scripts/fetch-native-deps.ps1) (automatique au build MSBuild et mis en cache dans les workflows GitHub Actions `ci.yml` et `codeql.yml`).
+
+### Tests
+- `Auralizer.Native.Tests` (6/6) : tests binaural gauche/droite (ILD), synchronisation multi-pistes Concert, rechargement HRTF `.sofa` à chaud, décodage/rééchantillonnage WAV 44.1 → 48 kHz.
+- `Auralizer.Tests` (25/25) : tests d'interop C# ↔ C++ (ILD binaural, transport Concert, stats, chargement réel de `hrtfGardnerDiff.sofa`).
+
 ## [0.2.0] - 2026-12-01 — Sprint 1 : Cœur métier hexagonal, SQLite, lecteurs GLB/SOFA/WAV et Seeder
 
 ### Ajouté

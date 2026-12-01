@@ -1,7 +1,8 @@
-# Legacy repository and root archives
+# Legacy repository, root archives, and fetched third-party binaries
 auralisateur-legacy/
 /*.zip
 data/
+native/third_party/
 
 # Build outputs and caches
 bin/

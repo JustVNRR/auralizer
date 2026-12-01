@@ -21,7 +21,7 @@ public partial class MainWindow : Window
 
         try
         {
-            NativeEngineBridge bridge = new();
+            using NativeEngineBridge bridge = new();
             return string.Format(
                 CultureInfo.InvariantCulture,
                 "Moteur natif : {0} (API v{1}, Reverb ABI v{2})",

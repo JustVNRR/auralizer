@@ -26,6 +26,18 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
+      - name: Cache native third-party dependencies
+        if: matrix.language == 'cpp'
+        uses: actions/cache@v4
+        with:
+          path: native/third_party
+          key: ${{ runner.os }}-native-deps-miniaudio-0.11.26-steamaudio-4.8.1
+
+      - name: Fetch native third-party dependencies
+        if: matrix.language == 'cpp'
+        shell: pwsh
+        run: ./scripts/fetch-native-deps.ps1
+
       - name: Setup .NET 10 SDK
         if: matrix.language == 'csharp'
         uses: actions/setup-dotnet@v4

@@ -10,6 +10,8 @@ Auralisateur binaural temps réel moderne pour Windows (C# / .NET 10 + C++20).
   * Développement Desktop en C++ (MSVC x64 + Windows 10/11 SDK)
 * Git
 
+Les dépendances natives (`miniaudio` et `Valve Steam Audio`) sont téléchargées automatiquement au premier build via [scripts/fetch-native-deps.ps1](scripts/fetch-native-deps.ps1) dans `native/third_party/` (exclu du dépôt Git).
+
 ## Structure de la solution (`Auralizer.sln`)
 
 * `src/` — Couches hexagonales C# (.NET 10) :
