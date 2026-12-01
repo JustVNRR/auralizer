@@ -6,6 +6,11 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite" />
+    <PackageReference Include="SharpGLTF.Core" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\Auralizer.Application\Auralizer.Application.csproj" />
   </ItemGroup>
 

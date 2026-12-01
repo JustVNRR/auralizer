@@ -1,0 +1,29 @@
+[
+  {
+    "id": "gardner-diff",
+    "displayName": "Gardner Diffuse-Field (Legacy)",
+    "fileName": "hrtfGardnerDiff.sofa",
+    "sourceKind": "Legacy",
+    "license": "Legacy Auralizator",
+    "downloadUrl": null,
+    "isDefault": true
+  },
+  {
+    "id": "sadie-kemar",
+    "displayName": "SADIE II — KEMAR (D1)",
+    "fileName": "D1_48K_24bit_256tap_FIR_SOFA.sofa",
+    "sourceKind": "SADIE2",
+    "license": "Apache-2.0",
+    "downloadUrl": "https://sofacoustics.org/data/database/sadie/D1_48K_24bit_256tap_FIR_SOFA.sofa",
+    "isDefault": false
+  },
+  {
+    "id": "sadie-ku100",
+    "displayName": "SADIE II — Neumann KU100 (D2)",
+    "fileName": "D2_48K_24bit_256tap_FIR_SOFA.sofa",
+    "sourceKind": "SADIE2",
+    "license": "Apache-2.0",
+    "downloadUrl": "https://sofacoustics.org/data/database/sadie/D2_48K_24bit_256tap_FIR_SOFA.sofa",
+    "isDefault": false
+  }
+]

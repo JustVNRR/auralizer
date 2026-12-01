@@ -1,6 +1,7 @@
 # Legacy repository and root archives
 auralisateur-legacy/
 /*.zip
+data/
 
 # Build outputs and caches
 bin/

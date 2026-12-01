@@ -6,6 +6,25 @@ Le format repose sur [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), e
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-01 — Sprint 1 : Cœur métier hexagonal, SQLite, lecteurs GLB/SOFA/WAV et Seeder
+
+### Ajouté
+- **Couche Domaine (`Auralizer.Domain`)** :
+  - Objets-valeurs : `Vector3D` (opérations vectorielles complètes), `Transform3D`, `AcousticSpectrum` (10 bandes d'octaves avec projection 3 bandes Low/Mid/High), `BoundingBox3D`, `AudioFormatInfo`.
+  - Entités et modèles acoustiques : `UserProfile`, `AcousticMaterial`, `Room`, `AudioSource`, `SceneSourcePlacement`, `AcousticScene`, `AcousticRoomGeometry` / `AcousticSurfaceData`.
+- **Couche Application (`Auralizer.Application`)** :
+  - Ports hexagonaux (`IUserProfileRepository`, `IAcousticMaterialRepository`, `IRoomRepository`, `IAudioSourceRepository`, `IRoomGeometryLoader`, `ISofaValidator`, `IWavMetadataReader`, `IDataSeeder`).
+  - Services applicatifs CRUD et validation : `UserProfileService`, `RoomService`, `AudioSourceService`.
+- **Couche Infrastructure (`Auralizer.Infrastructure`)** :
+  - Persistance **SQLite / EF Core 10** (`AuralizerDbContext` et 4 dépôts SQLite).
+  - Lecteur **SharpGLTF** (`SharpGltfRoomGeometryLoader`) extrayant les matériaux (`materials.glb`), les surfaces, les géométries 3D et les métriques (aires, volume, boîte englobante) des salles `.glb`.
+  - Validateur **SOFA** (`SofaFileValidator`, HDF5/NetCDF + conventions SOFA) et parseur binaire RIFF/WAVE (`WavMetadataReader`).
+  - **Seeder idempotent** (`LegacyAndPhenicxSeeder`) prenant en charge les assets legacy (`hrtfGardnerDiff.sofa`, 6 salles `.glb`, 69 matériaux), l'extraction/indexation des 99 pistes de `PHENICX-Anechoic_1.zip` (Mozart, Beethoven, Mahler, Bruckner) et les sources solo.
+- **Catalogue HRTF modernes** : manifeste [assets/hrtf/catalog.json](assets/hrtf/catalog.json) et script [scripts/fetch-hrtf-assets.ps1](scripts/fetch-hrtf-assets.ps1) pour télécharger les jeux **SADIE II** (`KEMAR D1` et `Neumann KU100 D2`).
+
+### Tests
+- Extension de `Auralizer.Tests` à 22 tests unitaires et d'intégration xUnit (Domaine, Services, EF Core SQLite, lecteurs GLB/SOFA/WAV, Seeder idempotent et validation réelle sur `auralisateur-legacy/assets/`).
+
 ## [0.1.0] - 2026-12-01 — Sprint 0 : Socle Visual Studio, ABI native, tests et CI/CodeQL
 
 ### Ajouté

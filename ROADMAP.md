@@ -10,7 +10,7 @@ Chaque sprint produit un incrément fonctionnel testable, une mise à jour de [C
 * **Assets legacy directement exploitables (`auralisateur-legacy/`, exclu du Git via `.gitignore`)** :
   * **HRTF** : déjà au format standard moderne **SOFA** ([hrtfGardnerDiff.sofa](auralisateur-legacy/assets/hrtf/hrtfGardnerDiff.sofa)).
   * **Salles (6)** : déjà exportées depuis Blender en **glTF 2.0 (`.glb`)** (`Amphitheater`, `BeauxArts`, `Elmia`, `Musikverein`, `Pleyel`, `Studio`) avec géométrie 3D + `extras` JSON référençant le catalogue [materials.glb](auralisateur-legacy/assets/soundstage/materials.glb) (69 matériaux acoustiques avec absorption et diffusion sur 10 bandes de fréquences).
-  * **Sources anéchoïques** : `PHENICX-Anechoic_1.zip` (4 œuvres symphoniques multi-pistes synchronisées : Mozart 10 pistes, Beethoven 20 pistes, Mahler 31 pistes, Bruckner 39 pistes) + WAV individuels (`violin.wav`, `violoncelle.wav`, `Voice.wav`, `FrenchVoiceDroits.wav`, etc.).
+  * **Sources anéchoïques** : `PHENICX-Anechoic_1.zip` (4 œuvres symphoniques multi-pistes synchronisées : Mozart 10 pistes, Beethoven 20 pistes, Mahler 30 pistes, Bruckner 39 pistes — 99 pistes au total) + WAV individuels (`violin.wav`, `violoncelle.wav`, `Voice.wav`, `FrenchVoiceDroits.wav`, etc.).
 * **Matériel & Outillage cible vérifiés** :
   * Windows x64, processeur **Intel Core Ultra X7 358H (Panther Lake)** sans GPU NVIDIA CUDA.
   * **.NET 10 SDK** (`10.0.402`), **Visual Studio 2026 Community** (MSVC `14.51`, CMake, CTest), **Git**, **Python**.

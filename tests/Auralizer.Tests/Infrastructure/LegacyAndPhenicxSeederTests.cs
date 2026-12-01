@@ -1,0 +1,118 @@
+using System.IO.Compression;
+using System.Text;
+using Auralizer.Application.Ports;
+using Auralizer.Infrastructure.Assets;
+using Auralizer.Infrastructure.Persistence;
+using Auralizer.Infrastructure.Seeding;
+using Microsoft.EntityFrameworkCore;
+using Xunit;
+
+namespace Auralizer.Tests.Infrastructure;
+
+public sealed class LegacyAndPhenicxSeederTests : IDisposable
+{
+    private readonly string _tempDir = Path.Combine(Path.GetTempPath(), $"auralizer_seed_{Guid.NewGuid():N}");
+
+    public LegacyAndPhenicxSeederTests()
+    {
+        Directory.CreateDirectory(_tempDir);
+    }
+
+    [Fact]
+    public async Task SeederPopulatesEntitiesAndIsIdempotent()
+    {
+        string legacyRoot = Path.Combine(_tempDir, "legacy_assets");
+        string dataRoot = Path.Combine(_tempDir, "data");
+        Directory.CreateDirectory(dataRoot);
+        string dbPath = Path.Combine(dataRoot, "auralizer.db");
+        string manifestPath = Path.Combine(_tempDir, "catalog.json");
+
+        PrepareSyntheticLegacyTree(legacyRoot, manifestPath);
+
+        DbContextOptions<AuralizerDbContext> options = new DbContextOptionsBuilder<AuralizerDbContext>()
+            .UseSqlite($"Data Source={dbPath}")
+            .Options;
+
+        await using AuralizerDbContext db = new(options);
+        await db.Database.EnsureCreatedAsync();
+
+        LegacyAndPhenicxSeeder seeder = new(
+            new SqliteUserProfileRepository(db),
+            new SqliteAcousticMaterialRepository(db),
+            new SqliteRoomRepository(db),
+            new SqliteAudioSourceRepository(db),
+            new SharpGltfRoomGeometryLoader(),
+            new SofaFileValidator(),
+            new WavMetadataReader());
+
+        SeedOptions seedOptions = new(dataRoot, legacyRoot, manifestPath);
+
+        SeedSummary firstRun = await seeder.SeedAsync(seedOptions);
+        SeedSummary secondRun = await seeder.SeedAsync(seedOptions);
+
+        Assert.Equal(1, firstRun.UsersAdded);
+        Assert.Equal(1, firstRun.MaterialsAdded);
+        Assert.Equal(1, firstRun.RoomsAdded);
+        Assert.Equal(3, firstRun.SourcesAdded);
+
+        Assert.Equal(0, secondRun.UsersAdded);
+        Assert.Equal(0, secondRun.MaterialsAdded);
+        Assert.Equal(0, secondRun.RoomsAdded);
+        Assert.Equal(0, secondRun.SourcesAdded);
+
+        Assert.Single(await db.UserProfiles.ToListAsync());
+        Assert.Single(await db.Rooms.ToListAsync());
+        Assert.Equal(3, (await db.AudioSources.ToListAsync()).Count);
+    }
+
+    private static void PrepareSyntheticLegacyTree(string legacyRoot, string manifestPath)
+    {
+        string hrtfDir = Path.Combine(legacyRoot, "hrtf");
+        string soundstageDir = Path.Combine(legacyRoot, "soundstage");
+        string roomsDir = Path.Combine(soundstageDir, "rooms");
+        string anechoicsDir = Path.Combine(soundstageDir, "anechoics");
+        Directory.CreateDirectory(hrtfDir);
+        Directory.CreateDirectory(roomsDir);
+        Directory.CreateDirectory(anechoicsDir);
+
+        byte[] sofaBytes = new byte[256];
+        byte[] magic = [0x89, 0x48, 0x44, 0x46, 0x0D, 0x0A, 0x1A, 0x0A];
+        magic.CopyTo(sofaBytes, 0);
+        Encoding.ASCII.GetBytes("SOFAConventions=SimpleFreeFieldHRIR").CopyTo(sofaBytes, 32);
+        File.WriteAllBytes(Path.Combine(hrtfDir, "hrtfGardnerDiff.sofa"), sofaBytes);
+
+        File.WriteAllText(manifestPath, """
+            [
+              {
+                "id": "gardner-diff",
+                "displayName": "Gardner Diffuse-Field (Legacy)",
+                "fileName": "hrtfGardnerDiff.sofa",
+                "isDefault": true
+              }
+            ]
+            """);
+
+        SharpGltfRoomGeometryLoaderTests.WriteSyntheticMaterialsGlb(Path.Combine(soundstageDir, "materials.glb"));
+        SharpGltfRoomGeometryLoaderTests.WriteSyntheticBoxRoomGlb(Path.Combine(roomsDir, "Hall.glb"), 4f, 3f, 5f);
+
+        WavMetadataReaderTests.WriteSyntheticWav(Path.Combine(anechoicsDir, "solo_voice.wav"), 48000, 1, 16, 1.0);
+
+        string tempWav1 = Path.Combine(legacyRoot, "violin1.wav");
+        string tempWav2 = Path.Combine(legacyRoot, "trumpet1.wav");
+        WavMetadataReaderTests.WriteSyntheticWav(tempWav1, 44100, 1, 16, 1.0);
+        WavMetadataReaderTests.WriteSyntheticWav(tempWav2, 44100, 1, 16, 1.0);
+
+        using ZipArchive zip = ZipFile.Open(Path.Combine(anechoicsDir, "PHENICX-Anechoic_1.zip"), ZipArchiveMode.Create);
+        zip.CreateEntryFromFile(tempWav1, "PHENICX-Anechoic/audio/mozart/violin1.wav");
+        zip.CreateEntryFromFile(tempWav2, "PHENICX-Anechoic/audio/beethoven/trumpet1.wav");
+    }
+
+    public void Dispose()
+    {
+        Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+        if (Directory.Exists(_tempDir))
+        {
+            Directory.Delete(_tempDir, recursive: true);
+        }
+    }
+}
