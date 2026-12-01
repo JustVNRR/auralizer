@@ -1,47 +1,111 @@
 # Auralizer
 
-Auralisateur binaural temps réel moderne pour Windows (C# / .NET 10 + C++20).
+Auralisateur binaural temps réel moderne pour Windows (**C# / .NET 10** + **C++20**), conçu avec une **Architecture Hexagonale** côté applicatif et un graphe DSP **lock-free** côté moteur natif.
+
+---
+
+## Fonctionnalités principales
+
+* **Rendu binaural temps réel pur (WASAPI)** via **miniaudio** et **Valve Steam Audio (`libphonon v4.8.1`)**, avec gestion multi-utilisateurs et profils **HRTF `.sofa`** (import personnalisé et catalogue par défaut dont `hrtfGardnerDiff.sofa` et des HRTF libres modernes).
+* **Salles acoustiques & visuelles glTF 2.0 (`.glb`)** : import, inspection géométrique et métrique (volume $m^3$, surface $m^2$, catalogue matériaux 10 bandes → 3 bandes), plus les 6 salles seedées (`Amphitheater`, `BeauxArts`, `Elmia`, `Musikverein`, `Pleyel`, `Studio`).
+* **Réverbération modulaire par plugins ABI C chargés dynamiquement (`plugins/reverb/*.dll`)** :
+  * **`reverb_steamaudio.dll`** : ray tracing **Intel Embree** (CPU multi-thread optimisé pour architectures hybrides Intel Core Ultra / Panther Lake), encodage **Ambisonics** et décodage binaural — modes sélectionnables à chaud **`Hybrid`** (recommandé temps réel), **`Parametric`** et **`Convolution`**.
+  * **`reverb_fdn_light.dll`** : réverbération paramétrique Sabine/Eyring + **FDN 8 canaux** sans dépendance externe (fallback CPU léger / comparaison A/B).
+* **Viewport 3D interactif (Silk.NET OpenGL)** compatible ANGLE / OpenGL Core : affichage des salles `.glb`, modèles 3D de sources (`.glb` personnalisés ou kit procédural par famille d'instrument), avatar binaural de l'auditeur, navigation libre **1re personne** ou **Orbite**, et *ray picking* avec gizmo `(X, Y, Z)`.
+* **Mode « Concert » & Presets PHENICX** : lecture synchronisée jusqu'à 64 pistes, curseur *Seek*, contrôles individuels (`▶/⏸`, `Muet`, `Solo`, `Gain dB`), déploiement automatique en arc symphonique des œuvres `Mozart` (10 pistes), `Beethoven` (20), `Mahler` (30) et `Bruckner` (39).
+* **Sauvegarde `.auralscene.json` & Export Binaural WAV** : persistance complète de scène et export stéréo RIFF/WAVE *offline* déterministe sans couper l'écoute WASAPI active.
+* **Dégradation gracieuse DSP** : surveillance temps réel (`DspLoadGuard`) avec hystérésis et bascule automatique par paliers (`Convolution` → `Hybrid` → `Parametric` → `fdn_light`) au-delà de 75 % de charge DSP, accompagnée d'un budget de rayons Embree adaptatif.
+
+---
 
 ## Prérequis
 
-* Windows 10 / 11 (x64)
+* Windows 10 / 11 (64 bits)
 * **Visual Studio 2026** (ou 2022) avec les charges de travail :
-  * Développement .NET Desktop (**.NET 10 SDK**)
-  * Développement Desktop en C++ (MSVC x64 + Windows 10/11 SDK)
-* Git
+  * Développement .NET Desktop (**`.NET 10 SDK`**)
+  * Développement Desktop en C++ (**MSVC x64** + Windows 10/11 SDK)
+* Git et PowerShell
 
-Les dépendances natives (`miniaudio` et `Valve Steam Audio`) sont téléchargées automatiquement au premier build via [scripts/fetch-native-deps.ps1](scripts/fetch-native-deps.ps1) dans `native/third_party/` (exclu du dépôt Git).
+Les dépendances natives (`miniaudio 0.11.26` et `Valve Steam Audio 4.8.1`) sont téléchargées automatiquement au premier build via [scripts/fetch-native-deps.ps1](scripts/fetch-native-deps.ps1) dans `native/third_party/` (exclu du dépôt Git).
 
-## Structure de la solution (`Auralizer.sln`)
+---
 
-* `src/` — Couches hexagonales C# (.NET 10) :
-  * `Auralizer.Domain` — Entités, objets-valeurs et invariants métier.
-  * `Auralizer.Application` — Cas d'usage et ports d'application.
-  * `Auralizer.Infrastructure` — Adaptateurs (interop native `LibraryImport`, persistance, importateurs).
-  * `Auralizer.UI` — Interface desktop Avalonia UI (MVVM).
-* `native/` — Moteur audio temps réel et plugins C++20 :
-  * `reverb_api/` — Contrat ABI C stable (`auralizer/reverb_plugin_api.h`) + `CMakeLists.txt` pour plugins externes.
-  * `Auralizer.Native.Engine` — Cœur natif (`AuralizerEngine.dll`).
-  * `Auralizer.Reverb.FdnLight` — Plugin de réverbération chargé dynamiquement (`plugins/reverb/reverb_fdn_light.dll`).
-  * `Auralizer.Native.Tests` — Suite de tests C++ (`CppUnitTest`).
-* `tests/` — Suite de tests C# (`xUnit`).
+## Structure du dépôt et des sorties (`bin/`)
 
-## Compilation et tests
+```text
+auralizer/
+├── Auralizer.sln                       # Solution Visual Studio unifiée (.csproj + .vcxproj)
+├── bin/                                # Dossier UNIQUE des builds (ignoré par Git)
+│   ├── x64/native/<Config>/            # DLLs C++20 (AuralizerEngine.dll, plugins/reverb/*.dll, tests)
+│   ├── x64/<Projet>/<config>/          # Binaires .NET 10 (net10.0, UI, Tests)
+│   ├── obj/                            # Tous les intermédiaires .NET & C++ (zéro obj/ dans src/)
+│   └── publish/win-x64/                # Package Windows autonome généré par publish-win-x64.ps1
+├── src/
+│   ├── Auralizer.Domain/               # Entités, objets-valeurs, invariants acoustiques
+│   ├── Auralizer.Application/          # Ports, services applicatifs, DspLoadGuard, OrchestraPresetService
+│   ├── Auralizer.Infrastructure/       # P/Invoke LibraryImport, SQLite/EF Core, SharpGLTF, Seeder, WAV
+│   └── Auralizer.UI/                   # Interface Avalonia 12 MVVM + Viewport Silk.NET OpenGL
+├── native/
+│   ├── reverb_api/                     # Contrat ABI C stable + CMakeLists.txt externe
+│   ├── Auralizer.Native.Engine/        # Moteur C++20 lock-free (miniaudio WASAPI + Steam Audio SOFA)
+│   ├── Auralizer.Reverb.SteamAudio/    # Plugin réverbération Embree / Ambisonics
+│   ├── Auralizer.Reverb.FdnLight/      # Plugin réverbération Sabine/Eyring + FDN 8 canaux
+│   └── Auralizer.Native.Tests/         # Tests unitaires et benchmark C++ (CppUnitTest)
+├── tests/Auralizer.Tests/              # Tests unitaires, UI headless, scènes, E2E WAV & benchmark 39 pistes
+├── docs/REVERB_PLUGIN_SDK.md           # Documentation pour compiler un plugin externe sans recompiler l'app
+├── scripts/
+│   ├── fetch-native-deps.ps1
+│   ├── fetch-hrtf-assets.ps1
+│   └── publish-win-x64.ps1
+├── ROADMAP.md                          # Feuille de route Sprint 0 -> Sprint 7
+└── CHANGELOG.md                        # Historique versionné des sprints
+```
 
-Ouvrir `Auralizer.sln` dans Visual Studio (configuration `Debug|x64` ou `Release|x64`), ou en ligne de commande :
+---
+
+## Raccourcis du Viewport 3D
+
+| Action | Raccourci |
+| :--- | :--- |
+| Déplacer l'auditeur (1re personne / cible Orbite) | `Z`/`Q`/`S`/`D` ou `W`/`A`/`S`/`D` ou Flèches |
+| Monter / Descendre en altitude (ou hauteur d'oreille) | `Espace` / `E` et `Ctrl` / `C` |
+| Accélérer le déplacement ($\times 2{,}5$) | `Shift` |
+| Pivoter le regard / Orbite | Maintenir **clic droit** + déplacer la souris |
+| Panoramique cible (mode Orbite) | Maintenir **clic milieu** + déplacer la souris |
+| Zoom Orbite / Ajuster hauteur d'oreille (1re personne) | **Molette souris** |
+| Sélectionner / déplacer une source au sol ou par axe `(X, Y, Z)` | **Clic gauche** puis glisser sur le gizmo ou le plan |
+| Supprimer la source sélectionnée | `Suppr` (`Delete`) |
+
+---
+
+## Compilation, tests et packaging Windows
+
+### Build et tests complets
 
 ```powershell
-# Build complet (C++20 + .NET 10)
+# 1. Restauration + build complet (C++20 + .NET 10) dans bin/
 msbuild Auralizer.sln /restore /p:Configuration=Release /p:Platform=x64 /m
 
-# Tests natifs C++
-vstest.console.exe artifacts\native\Release\x64\Auralizer.Native.Tests.dll /Platform:x64
+# 2. Tests natifs C++ (dont benchmark soutenu 39 sources)
+vstest.console.exe bin\x64\native\Release\Auralizer.Native.Tests.dll /Platform:x64
 
-# Tests C# (Domaine + Interop)
+# 3. Tests C# (Domaine, Infrastructure, Scènes, UI Headless, Benchmark 39 sources)
 dotnet test tests\Auralizer.Tests\Auralizer.Tests.csproj -c Release -p:Platform=x64 --no-build
 ```
 
-## Documentation projet
+### Créer un package Windows autonome distribuable
 
-* Feuille de route par sprints : [ROADMAP.md](ROADMAP.md)
-* Journal des modifications : [CHANGELOG.md](CHANGELOG.md)
+```powershell
+# Produit bin\publish\win-x64\ (et optionnellement une archive ZIP)
+powershell -ExecutionPolicy Bypass -File scripts\publish-win-x64.ps1 -CreateZip
+```
+
+Ajoutez `-IncludeSeededData` pour embarquer également le dossier `data/` (base SQLite, HRTF, salles `.glb` et pistes anéchoïques extraites).
+
+---
+
+## Documentation et exten­sibilité
+
+* Feuille de route : [ROADMAP.md](ROADMAP.md)
+* Journal des versions : [CHANGELOG.md](CHANGELOG.md)
+* Développer un plugin de réverbération externe (ex. CUDA/OptiX) : [docs/REVERB_PLUGIN_SDK.md](docs/REVERB_PLUGIN_SDK.md)

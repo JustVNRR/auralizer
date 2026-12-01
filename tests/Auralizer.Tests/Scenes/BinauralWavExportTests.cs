@@ -101,7 +101,7 @@ public sealed class BinauralWavExportTests : IDisposable
         Assert.True(rightSumSq > leftSumSq * 1.15, $"Attendu R > L pour une source à droite (L²={leftSumSq}, R²={rightSumSq}).");
     }
 
-    private static void WriteToneWav(
+    internal static void WriteToneWav(
         string path,
         int sampleRate,
         double durationSeconds,

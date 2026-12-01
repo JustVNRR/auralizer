@@ -298,8 +298,12 @@ public sealed class LegacyAndPhenicxSeeder(
         CancellationToken cancellationToken)
     {
         int added = 0;
-        string phenicxOutDir = Path.Combine(anechoicsDir, "phenicx");
+        string phenicxOutDir = Path.GetFullPath(Path.Combine(anechoicsDir, "phenicx"));
         Directory.CreateDirectory(phenicxOutDir);
+        string phenicxPrefix = phenicxOutDir.EndsWith(Path.DirectorySeparatorChar)
+            ? phenicxOutDir
+            : phenicxOutDir + Path.DirectorySeparatorChar;
+        char[] invalidFileChars = Path.GetInvalidFileNameChars();
 
         using ZipArchive archive = ZipFile.OpenRead(zipPath);
         foreach (ZipArchiveEntry entry in archive.Entries)
@@ -320,12 +324,28 @@ public sealed class LegacyAndPhenicxSeeder(
 
             string workRaw = segments[2];
             string fileName = segments[^1];
+            if (string.IsNullOrWhiteSpace(workRaw) ||
+                string.IsNullOrWhiteSpace(fileName) ||
+                workRaw is "." or ".." ||
+                fileName is "." or ".." ||
+                workRaw.Contains("..", StringComparison.Ordinal) ||
+                fileName.Contains("..", StringComparison.Ordinal) ||
+                workRaw.IndexOfAny(invalidFileChars) >= 0 ||
+                fileName.IndexOfAny(invalidFileChars) >= 0)
+            {
+                continue;
+            }
+
             string workGroup = CultureInfo.InvariantCulture.TextInfo.ToTitleCase(workRaw.ToLowerInvariant());
 
-            string workDir = Path.Combine(phenicxOutDir, workRaw.ToLowerInvariant());
-            Directory.CreateDirectory(workDir);
+            string workDir = Path.GetFullPath(Path.Combine(phenicxOutDir, workRaw.ToLowerInvariant()));
+            string targetPath = Path.GetFullPath(Path.Combine(workDir, fileName));
+            if (!targetPath.StartsWith(phenicxPrefix, StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
 
-            string targetPath = Path.Combine(workDir, fileName);
+            Directory.CreateDirectory(workDir);
             if (!File.Exists(targetPath))
             {
                 entry.ExtractToFile(targetPath, overwrite: false);

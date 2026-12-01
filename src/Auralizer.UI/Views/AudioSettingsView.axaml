@@ -81,9 +81,23 @@
             <Slider Minimum="0" Maximum="1" Value="{Binding ReverbWetMix}" />
           </StackPanel>
 
-          <Button Content="Appliquer la réverbération" Command="{Binding ApplyReverbSettingsCommand}"
-                  HorizontalAlignment="Left" Classes="accent" />
+          <StackPanel Orientation="Horizontal" Spacing="12">
+            <Button Content="Appliquer la réverbération" Command="{Binding ApplyReverbSettingsCommand}"
+                    Classes="accent" />
+            <CheckBox Content="Dégradation gracieuse automatique (&gt; 75 % DSP)"
+                      IsChecked="{Binding AutoDegradeEnabled}" VerticalAlignment="Center" />
+          </StackPanel>
         </StackPanel>
+      </Border>
+
+      <!-- Alerte non bloquante dégradation gracieuse -->
+      <Border CornerRadius="8" Padding="12" Background="#33FFB300" BorderThickness="1" BorderBrush="#FFB300"
+              IsVisible="{Binding DegradationAlert, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
+        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+          <TextBlock Text="{Binding DegradationAlert}" Foreground="#FFD54F" TextWrapping="Wrap"
+                     VerticalAlignment="Center" />
+          <Button Grid.Column="1" Content="Ignorer" Command="{Binding DismissDegradationAlertCommand}" />
+        </Grid>
       </Border>
 
       <!-- Télémétrie DSP -->

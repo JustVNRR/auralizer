@@ -11,6 +11,7 @@
 #include <Windows.h>
 
 #include <array>
+#include <chrono>
 #include <cmath>
 #include <cstdint>
 #include <filesystem>
@@ -539,6 +540,65 @@ public:
         double rmsL = 0.0, rmsR = 0.0;
         compute_lr_rms(out, rmsL, rmsR);
         Assert::IsTrue(rmsL > 1e-3 && rmsR > 1e-3);
+    }
+
+    TEST_METHOD(Bruckner39SourcesRealTimeBudgetSustained)
+    {
+        EngineGuard engine;
+        const AuralizerEngineConfig cfg{ 48000u, 512u };
+        Assert::AreEqual(0, auralizer_engine_create(&cfg, &engine.handle));
+
+        const auto hall = make_box_room(47.0f, 17.5f, 19.0f, 0.16f);
+        const auto geom = to_c_geometry(hall);
+        Assert::AreEqual(0, auralizer_engine_set_room_geometry(engine.handle, &geom));
+        Assert::AreEqual(0, auralizer_engine_select_reverb_plugin(engine.handle, "steamaudio", AURALIZER_REVERB_MODE_HYBRID));
+        Assert::AreEqual(0, auralizer_engine_set_reverb_wet_mix(engine.handle, 0.35f));
+
+        Assert::AreEqual(0, auralizer_engine_set_listener_transform(
+            engine.handle, 0.0f, 1.7f, 4.0f, 0.0f, 0.0f, -1.0f, 0.0f, 1.0f, 0.0f));
+
+        const auto tone = make_sine_wave(330.0f, 48000u, 4800u);
+        for (uint32_t i = 0; i < 39u; ++i)
+        {
+            const float angle = -1.2f + (2.4f * static_cast<float>(i) / 38.0f);
+            const float radius = 3.0f + (static_cast<float>(i % 4u) * 1.4f);
+            const float sx = radius * std::sin(angle);
+            const float sz = 4.0f - (radius * std::cos(angle));
+            Assert::AreEqual(0, auralizer_engine_add_source_from_pcm(
+                engine.handle, 1u + i, tone.data(), tone.size(), 48000u, sx, 1.2f, sz));
+            Assert::AreEqual(0, auralizer_engine_set_source_gain_db(engine.handle, 1u + i, -12.0f));
+            Assert::AreEqual(0, auralizer_engine_set_source_playback(engine.handle, 1u + i, 0u, 0u, 0u, 1u));
+        }
+
+        Assert::AreEqual(0, auralizer_engine_flush_reverb_simulation(engine.handle));
+        Assert::AreEqual(0, auralizer_engine_concert_play(engine.handle));
+
+        constexpr uint32_t kBlocks = 160u;
+        constexpr uint32_t kBlockFrames = 512u;
+        std::vector<float> blockOut(static_cast<std::size_t>(kBlockFrames) * 2u, 0.0f);
+        double energySum = 0.0;
+
+        const auto tStart = std::chrono::steady_clock::now();
+        for (uint32_t b = 0; b < kBlocks; ++b)
+        {
+            Assert::AreEqual(0, auralizer_engine_render_offline(engine.handle, blockOut.data(), kBlockFrames));
+            for (const float sample : blockOut)
+            {
+                Assert::IsTrue(std::isfinite(sample), L"Non-finite audio sample in 39-voice render.");
+                energySum += static_cast<double>(sample) * static_cast<double>(sample);
+            }
+        }
+        const auto tEnd = std::chrono::steady_clock::now();
+        const double renderedMs = (static_cast<double>(kBlocks) * static_cast<double>(kBlockFrames) / 48000.0) * 1000.0;
+        const double elapsedMs = std::chrono::duration<double, std::milli>(tEnd - tStart).count();
+
+        Assert::IsTrue(energySum > 1.0, L"39-source concert output should produce audible signal.");
+        Assert::IsTrue(elapsedMs < renderedMs * 0.85, L"39-source render exceeded real-time budget ratio (0.85).");
+
+        AuralizerEngineStats stats{};
+        auralizer_engine_get_stats(engine.handle, &stats);
+        Assert::AreEqual(39u, stats.active_voices);
+        Assert::AreEqual(39u, stats.playing_voices);
     }
 };
 

@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using Auralizer.Application.Ports;
+using Auralizer.Application.Services;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 
@@ -8,6 +9,7 @@ namespace Auralizer.UI.ViewModels;
 public sealed partial class AudioSettingsViewModel : ViewModelBase
 {
     private readonly IAudioEnginePort _audioEngine;
+    private readonly DspLoadGuard _dspLoadGuard = new();
 
     public AudioSettingsViewModel(IAudioEnginePort audioEngine)
     {
@@ -55,6 +57,15 @@ public sealed partial class AudioSettingsViewModel : ViewModelBase
 
     [ObservableProperty]
     public partial uint PlayingVoices { get; private set; }
+
+    [ObservableProperty]
+    public partial bool AutoDegradeEnabled { get; set; } = true;
+
+    [ObservableProperty]
+    public partial string DegradationAlert { get; private set; } = string.Empty;
+
+    [RelayCommand]
+    public void DismissDegradationAlert() => DegradationAlert = string.Empty;
 
     public uint SampleRate { get; } = 48000;
 
@@ -200,10 +211,45 @@ public sealed partial class AudioSettingsViewModel : ViewModelBase
             ActiveRays = rStats.ActiveRays;
             EstimatedRt60Mid = rStats.EstimatedRt60Mid;
             IsDegradedMode = rStats.DegradedMode;
+
+            if (IsAudioRunning)
+            {
+                EvaluateGracefulDegradation(DspLoadPercent);
+            }
         }
         catch (InvalidOperationException)
         {
             // Moteur non initialisé.
         }
+    }
+
+    public bool EvaluateGracefulDegradation(float dspLoadPercent)
+    {
+        string currentPluginId = SelectedReverbPlugin?.PluginId ?? "steamaudio";
+        DspDegradationDecision decision = _dspLoadGuard.Evaluate(
+            dspLoadPercent,
+            currentPluginId,
+            SelectedReverbMode,
+            AutoDegradeEnabled);
+
+        if (!decision.ShouldDegrade || string.IsNullOrWhiteSpace(decision.TargetPluginId) || decision.TargetMode is not { } nextMode)
+        {
+            return false;
+        }
+
+        ReverbPluginDescriptor? targetPlugin = ReverbPlugins.FirstOrDefault(
+            p => string.Equals(p.PluginId, decision.TargetPluginId, StringComparison.OrdinalIgnoreCase));
+
+        if (targetPlugin is null)
+        {
+            return false;
+        }
+
+        SelectedReverbPlugin = targetPlugin;
+        SelectedReverbMode = nextMode;
+        _audioEngine.SelectReverbPlugin(targetPlugin.PluginId, nextMode);
+        DegradationAlert = decision.AlertMessage ?? "Dégradation gracieuse activée.";
+        IsDegradedMode = true;
+        return true;
     }
 }

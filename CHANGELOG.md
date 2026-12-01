@@ -6,6 +6,26 @@ Le format repose sur [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), e
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-12-02 — Sprint 7 : Performance 39 sources, dégradation gracieuse, sécurité CodeQL, packaging Windows et documentation
+
+### Ajouté
+- **Dégradation gracieuse automatique du DSP (`DspLoadGuard`)** :
+  - Surveillance continue en temps réel (seuil par défaut 75 %, hystérésis sur 3 mesures consécutives) avec bascule automatique par paliers (`Convolution` → `Hybrid` → `Parametric` → `fdn_light`) dans `AudioSettingsViewModel` et bandeau d'alerte ambre non bloquant dans `AudioSettingsView`.
+- **Optimisations temps réel C++20 (`reverb_steamaudio.dll`)** :
+  - Lecture lock-free via atomiques de la transformation auditeur sur le thread audio (`steamaudio_process_block`), dimensionnement des threads Embree adapté aux architectures hybrides P/E (`hardware_concurrency / 4`, borné `[2, 4]`), cadencement minimum `45 ms` entre passes interactives, et budget adaptatif des rayons (`2048` → `512`) signalé via `degraded_mode`.
+- **Sécurité & Durcissement CodeQL** :
+  - Protection stricte contre la traversée de chemin (`cs/zipslip`) lors de l'extraction de `PHENICX-Anechoic_1.zip` dans `LegacyAndPhenicxSeeder`.
+- **Packaging Windows autonome & Documentation complète** :
+  - Script [scripts/publish-win-x64.ps1](scripts/publish-win-x64.ps1) produisant un package autonome (`Auralizer.UI.exe`, `AuralizerEngine.dll`, `phonon.dll`, `plugins/reverb/*.dll`, `assets/hrtf/catalog.json`, et option `-IncludeSeededData` / `-CreateZip`).
+  - Guide développeur externe [docs/REVERB_PLUGIN_SDK.md](docs/REVERB_PLUGIN_SDK.md) pour compiler et charger à chaud un plugin ABI C externe sans recompiler l'application, et mise à jour complète de [README.md](README.md).
+
+### Modifié
+- Centralisation de toutes les sorties de compilation (`bin`, `obj`, natif et `.NET 10`) sous le répertoire racine unique `bin/` (`UseArtifactsOutput=true`) et ajout direct de `CommunityToolkit.Mvvm` dans `Auralizer.Tests`.
+
+### Tests
+- `Auralizer.Native.Tests` (10/10) : ajout du benchmark soutenu 39 pistes simultanées (`Bruckner39SourcesRealTimeBudgetSustained`, 1,71 s audio rendus sous budget temps réel avec Steam Audio Embree `Hybrid`).
+- `Auralizer.Tests` (45/45) : ajout des tests d'hystérésis et cascade `DspLoadGuardTests` et du test E2E orchestral 39 pistes sur géométrie réelle `Musikverein.glb` (`Concert39SourcesBenchmarkTests`).
+
 ## [0.7.0] - 2026-12-02 — Sprint 6 : Mode Concert, presets d'orchestre PHENICX, sauvegarde de scènes et export binaural WAV
 
 ### Ajouté

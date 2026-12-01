@@ -37,7 +37,11 @@ constexpr int32_t kAmbisonicChannels = 4; // (order + 1)^2 for order 1
 constexpr float kMaxReverbDurationSec = 2.0f;
 constexpr int32_t kDefaultRays = 2048;
 constexpr int32_t kParametricRays = 1024;
+constexpr int32_t kMinRays = 512;
 constexpr int32_t kDefaultBounces = 8;
+constexpr int32_t kMinInteractiveSimIntervalMs = 45;
+constexpr double kAdaptiveSimHighMs = 45.0;
+constexpr double kAdaptiveSimLowMs = 20.0;
 
 std::wstring utf8_to_wide(const char* utf8)
 {
@@ -142,6 +146,7 @@ struct AuralizerReverbInstance
     std::thread sim_thread;
     bool stop_requested = false;
     bool sim_dirty = false;
+    bool flush_requested = false;
     bool sim_in_progress = false;
     uint64_t sim_generation = 0;
     uint64_t completed_generation = 0;
@@ -152,7 +157,20 @@ struct AuralizerReverbInstance
     IPLVector3 listener_up{ 0.0f, 1.0f, 0.0f };
     IPLVector3 source_pos{ 0.0f, 1.5f, -2.0f };
 
+    // Lock-free mirror of listener basis read on the real-time audio callback thread.
+    std::atomic<float> rt_listener_pos_x{ 0.0f };
+    std::atomic<float> rt_listener_pos_y{ 1.7f };
+    std::atomic<float> rt_listener_pos_z{ 0.0f };
+    std::atomic<float> rt_listener_ahead_x{ 0.0f };
+    std::atomic<float> rt_listener_ahead_y{ 0.0f };
+    std::atomic<float> rt_listener_ahead_z{ -1.0f };
+    std::atomic<float> rt_listener_up_x{ 0.0f };
+    std::atomic<float> rt_listener_up_y{ 1.0f };
+    std::atomic<float> rt_listener_up_z{ 0.0f };
+
     std::atomic<float> cpu_load_percent{ 0.0f };
+    std::atomic<int32_t> adaptive_ray_budget{ kDefaultRays };
+    std::atomic<bool> budget_degraded{ false };
     std::atomic<uint32_t> active_rays{ 0 };
     std::atomic<float> estimated_rt60_mid{ 0.0f };
 };
@@ -234,6 +252,9 @@ int32_t rebuild_simulator_for_current_mode(AuralizerReverbInstance* inst)
     const int32_t irSize = static_cast<int32_t>(std::ceil(kMaxReverbDurationSec * static_cast<float>(inst->sample_rate)));
     const int32_t numRays = (reflType == IPL_REFLECTIONEFFECTTYPE_PARAMETRIC) ? kParametricRays : kDefaultRays;
 
+    const unsigned int hwThreads = std::thread::hardware_concurrency();
+    const int32_t simThreads = std::clamp<int32_t>(static_cast<int32_t>(hwThreads / 4u), 2, 4);
+
     IPLSimulationSettings simSettings{};
     simSettings.flags = IPL_SIMULATIONFLAGS_REFLECTIONS;
     simSettings.sceneType = inst->using_embree ? IPL_SCENETYPE_EMBREE : IPL_SCENETYPE_DEFAULT;
@@ -244,11 +265,14 @@ int32_t rebuild_simulator_for_current_mode(AuralizerReverbInstance* inst)
     simSettings.maxDuration = kMaxReverbDurationSec;
     simSettings.maxOrder = kMaxAmbisonicOrder;
     simSettings.maxNumSources = 1;
-    simSettings.numThreads = 2;
+    simSettings.numThreads = simThreads;
     simSettings.rayBatchSize = 1;
     simSettings.numVisSamples = 0;
     simSettings.samplingRate = static_cast<IPLint32>(inst->sample_rate);
     simSettings.frameSize = static_cast<IPLint32>(inst->frame_size);
+
+    inst->adaptive_ray_budget.store(numRays, std::memory_order_relaxed);
+    inst->budget_degraded.store(false, std::memory_order_relaxed);
 
     if (iplSimulatorCreate(inst->context, &simSettings, &inst->simulator) != IPL_STATUS_SUCCESS)
     {
@@ -321,7 +345,11 @@ void run_one_simulation_step(AuralizerReverbInstance* inst)
         iplSourceRetain(simSource);
     }
 
-    const int32_t numRays = (mode == AURALIZER_REVERB_MODE_PARAMETRIC) ? kParametricRays : kDefaultRays;
+    const int32_t nominalRays = (mode == AURALIZER_REVERB_MODE_PARAMETRIC) ? kParametricRays : kDefaultRays;
+    const int32_t numRays = std::clamp(
+        inst->adaptive_ray_budget.load(std::memory_order_relaxed),
+        kMinRays,
+        nominalRays);
 
     IPLSimulationInputs inputs{};
     inputs.flags = IPL_SIMULATIONFLAGS_REFLECTIONS;
@@ -344,9 +372,25 @@ void run_one_simulation_step(AuralizerReverbInstance* inst)
     shared.order = kMaxAmbisonicOrder;
     shared.irradianceMinDistance = 1.0f;
 
+    const auto simStart = std::chrono::steady_clock::now();
     iplSourceSetInputs(simSource, IPL_SIMULATIONFLAGS_REFLECTIONS, &inputs);
     iplSimulatorSetSharedInputs(simulator, IPL_SIMULATIONFLAGS_REFLECTIONS, &shared);
     iplSimulatorRunReflections(simulator);
+    const auto simEnd = std::chrono::steady_clock::now();
+    const double simMs = std::chrono::duration<double, std::milli>(simEnd - simStart).count();
+
+    const float audioCpu = inst->cpu_load_percent.load(std::memory_order_relaxed);
+    int32_t nextBudget = numRays;
+    if ((simMs > kAdaptiveSimHighMs || audioCpu > 55.0f) && numRays > kMinRays)
+    {
+        nextBudget = std::max(kMinRays, numRays / 2);
+    }
+    else if (simMs < kAdaptiveSimLowMs && audioCpu < 20.0f && numRays < nominalRays)
+    {
+        nextBudget = std::min(nominalRays, numRays * 2);
+    }
+    inst->adaptive_ray_budget.store(nextBudget, std::memory_order_relaxed);
+    inst->budget_degraded.store(nextBudget < nominalRays, std::memory_order_relaxed);
 
     {
         std::lock_guard<std::mutex> audioLock(inst->audio_mutex);
@@ -367,6 +411,8 @@ void run_one_simulation_step(AuralizerReverbInstance* inst)
 
 void simulation_worker_loop(AuralizerReverbInstance* inst)
 {
+    auto lastSimCompleted = std::chrono::steady_clock::now() - std::chrono::milliseconds(kMinInteractiveSimIntervalMs);
+
     for (;;)
     {
         uint64_t targetGen = 0;
@@ -381,11 +427,29 @@ void simulation_worker_loop(AuralizerReverbInstance* inst)
                 break;
             }
 
+            if (!inst->flush_requested)
+            {
+                const auto nextAllowed = lastSimCompleted + std::chrono::milliseconds(kMinInteractiveSimIntervalMs);
+                if (std::chrono::steady_clock::now() < nextAllowed)
+                {
+                    inst->sim_cv.wait_until(lock, nextAllowed, [inst]() {
+                        return inst->stop_requested || inst->flush_requested;
+                    });
+                }
+
+                if (inst->stop_requested)
+                {
+                    break;
+                }
+            }
+
+            inst->flush_requested = false;
             targetGen = inst->sim_generation;
             inst->sim_in_progress = true;
         }
 
         run_one_simulation_step(inst);
+        lastSimCompleted = std::chrono::steady_clock::now();
 
         {
             std::lock_guard<std::mutex> lock(inst->sim_state_mutex);
@@ -814,6 +878,15 @@ void steamaudio_update_listener(
             handle->listener_pos = nextPos;
             handle->listener_ahead = nextAhead;
             handle->listener_up = nextUp;
+            handle->rt_listener_pos_x.store(nextPos.x, std::memory_order_relaxed);
+            handle->rt_listener_pos_y.store(nextPos.y, std::memory_order_relaxed);
+            handle->rt_listener_pos_z.store(nextPos.z, std::memory_order_relaxed);
+            handle->rt_listener_ahead_x.store(nextAhead.x, std::memory_order_relaxed);
+            handle->rt_listener_ahead_y.store(nextAhead.y, std::memory_order_relaxed);
+            handle->rt_listener_ahead_z.store(nextAhead.z, std::memory_order_relaxed);
+            handle->rt_listener_up_x.store(nextUp.x, std::memory_order_relaxed);
+            handle->rt_listener_up_y.store(nextUp.y, std::memory_order_relaxed);
+            handle->rt_listener_up_z.store(nextUp.z, std::memory_order_relaxed);
             changed = true;
         }
     }
@@ -861,6 +934,7 @@ int32_t steamaudio_flush_simulation(AuralizerReverbHandle handle)
     {
         std::lock_guard<std::mutex> lock(handle->sim_state_mutex);
         handle->sim_dirty = true;
+        handle->flush_requested = true;
         targetGen = ++handle->sim_generation;
     }
     handle->sim_cv.notify_one();
@@ -895,15 +969,21 @@ int32_t steamaudio_process_block(
         return 0;
     }
 
-    IPLVector3 listenerPos{};
-    IPLVector3 listenerAhead{};
-    IPLVector3 listenerUp{};
-    {
-        std::lock_guard<std::mutex> simLock(handle->sim_state_mutex);
-        listenerPos = handle->listener_pos;
-        listenerAhead = handle->listener_ahead;
-        listenerUp = handle->listener_up;
-    }
+    const IPLVector3 listenerPos{
+        handle->rt_listener_pos_x.load(std::memory_order_relaxed),
+        handle->rt_listener_pos_y.load(std::memory_order_relaxed),
+        handle->rt_listener_pos_z.load(std::memory_order_relaxed)
+    };
+    const IPLVector3 listenerAhead{
+        handle->rt_listener_ahead_x.load(std::memory_order_relaxed),
+        handle->rt_listener_ahead_y.load(std::memory_order_relaxed),
+        handle->rt_listener_ahead_z.load(std::memory_order_relaxed)
+    };
+    const IPLVector3 listenerUp{
+        handle->rt_listener_up_x.load(std::memory_order_relaxed),
+        handle->rt_listener_up_y.load(std::memory_order_relaxed),
+        handle->rt_listener_up_z.load(std::memory_order_relaxed)
+    };
 
     const IPLReflectionEffectType reflType = to_ipl_reflection_type(handle->active_mode);
     const int32_t reflChannels = (reflType == IPL_REFLECTIONEFFECTTYPE_PARAMETRIC) ? 1 : kAmbisonicChannels;
@@ -993,7 +1073,8 @@ void steamaudio_get_stats(AuralizerReverbHandle handle, AuralizerReverbStats* ou
 
     out_stats->cpu_usage_percent = handle->cpu_load_percent.load(std::memory_order_relaxed);
     out_stats->active_rays = handle->active_rays.load(std::memory_order_relaxed);
-    out_stats->degraded_mode = handle->using_embree ? 0u : 1u;
+    out_stats->degraded_mode =
+        (!handle->using_embree || handle->budget_degraded.load(std::memory_order_relaxed)) ? 1u : 0u;
     out_stats->active_mode = handle->active_mode;
     out_stats->estimated_rt60_mid = handle->estimated_rt60_mid.load(std::memory_order_relaxed);
 }
