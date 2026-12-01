@@ -1,0 +1,156 @@
+using Auralizer.Application.Ports;
+using Auralizer.Domain.Acoustics;
+using Auralizer.Domain.Entities;
+using Auralizer.Domain.ValueObjects;
+using Auralizer.UI.Services;
+
+namespace Auralizer.Tests.UI;
+
+internal sealed class FakeAudioEnginePort : IAudioEnginePort
+{
+    public List<string?> LoadedHrtfs { get; } = [];
+
+    public List<(string PluginId, ReverbMode Mode)> SelectedReverbs { get; } = [];
+
+    public List<string> LoadedRoomNames { get; } = [];
+
+    public bool IsAudioStarted { get; private set; }
+
+    public int LastStartedDeviceIndex { get; private set; } = -99;
+
+    public bool FlushCalled { get; private set; }
+
+    public float LastWetMix { get; private set; }
+
+    public uint LastPlayedSourceId { get; private set; }
+
+    public uint LastRemovedSourceId { get; private set; }
+
+    public ReverbStats NextReverbStats { get; set; } =
+        new(12.5f, 2048u, false, ReverbMode.Hybrid, 1.45f);
+
+    public AudioEngineStats NextEngineStats { get; set; } =
+        new(3u, 2u, 1024ul, 18.2f);
+
+    public uint GetApiVersion() => 1u;
+
+    public uint GetReverbAbiVersion() => 1u;
+
+    public string GetEngineName() => "FakeAuralizerEngine";
+
+    public void Initialize(uint sampleRate = 48000, uint frameSize = 512)
+    {
+    }
+
+    public IReadOnlyList<AudioDeviceDescriptor> GetOutputDevices() =>
+    [
+        new AudioDeviceDescriptor(0, "Haut-parleurs (Realtek Audio)", true),
+        new AudioDeviceDescriptor(1, "Casque USB Studio", false),
+    ];
+
+    public void StartAudio(int deviceIndex = -1)
+    {
+        IsAudioStarted = true;
+        LastStartedDeviceIndex = deviceIndex;
+    }
+
+    public void StopAudio()
+    {
+        IsAudioStarted = false;
+    }
+
+    public void LoadHrtfSofa(string? sofaFilePath) => LoadedHrtfs.Add(sofaFilePath);
+
+    public void SetListenerTransform(Transform3D transform)
+    {
+    }
+
+    public void AddSourceFromWav(uint sourceId, string wavFilePath, Vector3D position)
+    {
+        LastPlayedSourceId = sourceId;
+    }
+
+    public void AddSourceFromPcm(
+        uint sourceId,
+        ReadOnlySpan<float> monoSamples,
+        uint sampleRate,
+        Vector3D position)
+    {
+        LastPlayedSourceId = sourceId;
+    }
+
+    public void RemoveSource(uint sourceId) => LastRemovedSourceId = sourceId;
+
+    public void SetSourcePosition(uint sourceId, Vector3D position)
+    {
+    }
+
+    public void SetSourceGainDb(uint sourceId, float gainDb)
+    {
+    }
+
+    public void SetSourcePlayback(uint sourceId, bool isPlaying, bool isMuted, bool isSolo, bool loopPlayback)
+    {
+    }
+
+    public void ConcertPlay()
+    {
+    }
+
+    public void ConcertPause()
+    {
+    }
+
+    public void ConcertStop()
+    {
+    }
+
+    public void ConcertSeek(ulong frameIndex)
+    {
+    }
+
+    public IReadOnlyList<ReverbPluginDescriptor> GetReverbPlugins() =>
+    [
+        new ReverbPluginDescriptor(0, "steamaudio", "Steam Audio (Embree)", "4.8.1", false, true, true, 7u),
+        new ReverbPluginDescriptor(1, "fdn_light", "FDN Light (Sabine/Eyring)", "0.3.0", false, false, false, 1u),
+    ];
+
+    public void SelectReverbPlugin(string pluginId, ReverbMode mode)
+    {
+        SelectedReverbs.Add((pluginId, mode));
+        NextReverbStats = NextReverbStats with { ActiveMode = mode };
+    }
+
+    public void SetReverbWetMix(float wetGain) => LastWetMix = wetGain;
+
+    public void SetRoomGeometry(AcousticRoomGeometry geometry, IReadOnlyList<AcousticMaterial> materials)
+        => LoadedRoomNames.Add(geometry.RoomName);
+
+    public void FlushReverbSimulation() => FlushCalled = true;
+
+    public ReverbStats GetReverbStats() => NextReverbStats;
+
+    public void RenderOffline(Span<float> stereoInterleavedBuffer, uint frameCount)
+        => stereoInterleavedBuffer.Clear();
+
+    public AudioEngineStats GetStats() => NextEngineStats;
+
+    public void Dispose()
+    {
+    }
+}
+
+internal sealed class FakeFilePickerService : IFilePickerService
+{
+    public string? NextSofaPath { get; set; }
+
+    public string? NextGlbPath { get; set; }
+
+    public string? NextWavPath { get; set; }
+
+    public Task<string?> PickSofaFileAsync() => Task.FromResult(NextSofaPath);
+
+    public Task<string?> PickGlbFileAsync() => Task.FromResult(NextGlbPath);
+
+    public Task<string?> PickWavFileAsync() => Task.FromResult(NextWavPath);
+}

@@ -1,0 +1,118 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Auralizer.UI.ViewModels"
+             xmlns:entities="using:Auralizer.Domain.Entities"
+             x:Class="Auralizer.UI.Views.SourcesView"
+             x:DataType="vm:SourcesViewModel">
+  <Grid ColumnDefinitions="360,16,*" RowDefinitions="Auto,*">
+    <StackPanel Grid.ColumnSpan="3" Spacing="4" Margin="0,0,0,16">
+      <TextBlock Text="Sources anéchoïques (.wav &amp; modèles 3D)" FontSize="22" FontWeight="SemiBold" />
+      <TextBlock Text="Catalogue des enregistrements anéchoïques (PHENICX-Anechoic et sources solo)."
+                 Opacity="0.7" />
+    </StackPanel>
+
+    <!-- Catalogue filtrable -->
+    <Border Grid.Row="1" Grid.Column="0" CornerRadius="8" Padding="12"
+            BorderThickness="1" BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}">
+      <Grid RowDefinitions="Auto,Auto,Auto,*,Auto" RowSpacing="8">
+        <Grid ColumnDefinitions="*,Auto">
+          <TextBlock Text="Sources disponibles" FontWeight="SemiBold" VerticalAlignment="Center" />
+          <Button Grid.Column="1" Content="+ Importer WAV" Command="{Binding StartNewSourceCommand}" />
+        </Grid>
+
+        <TextBox Grid.Row="1" Text="{Binding SearchQuery}" PlaceholderText="Rechercher une piste ou un instrument..." />
+
+        <Grid Grid.Row="2" ColumnDefinitions="*,8,*">
+          <ComboBox ItemsSource="{Binding AvailableWorkGroups}"
+                    SelectedItem="{Binding SelectedWorkGroup}"
+                    HorizontalAlignment="Stretch" />
+          <ComboBox Grid.Column="2"
+                    ItemsSource="{Binding AvailableCategories}"
+                    SelectedItem="{Binding SelectedCategory}"
+                    HorizontalAlignment="Stretch" />
+        </Grid>
+
+        <ListBox Grid.Row="3" ItemsSource="{Binding Sources}" SelectedItem="{Binding SelectedSource}">
+          <ListBox.ItemTemplate>
+            <DataTemplate x:DataType="entities:AudioSource">
+              <StackPanel Spacing="2" Margin="4">
+                <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                <TextBlock FontSize="11" Opacity="0.7">
+                  <Run Text="{Binding Category}" />
+                  <Run Text=" · " />
+                  <Run Text="{Binding Format.SampleRate}" />
+                  <Run Text=" Hz · " />
+                  <Run Text="{Binding Format.DurationSeconds, StringFormat={}{0:F1}}" />
+                  <Run Text=" s" />
+                </TextBlock>
+              </StackPanel>
+            </DataTemplate>
+          </ListBox.ItemTemplate>
+        </ListBox>
+
+        <StackPanel Grid.Row="4" Orientation="Horizontal" Spacing="8">
+          <Button Content="Pré-écouter" Command="{Binding PreviewSelectedSourceCommand}" Classes="accent" />
+          <Button Content="Stop" Command="{Binding StopPreviewCommand}" />
+        </StackPanel>
+      </Grid>
+    </Border>
+
+    <!-- Formulaire CRUD -->
+    <Border Grid.Row="1" Grid.Column="2" CornerRadius="8" Padding="16"
+            BorderThickness="1" BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}">
+      <ScrollViewer>
+        <StackPanel Spacing="12">
+          <TextBlock Text="Détails de la source" FontSize="16" FontWeight="SemiBold" />
+
+          <StackPanel Spacing="4">
+            <TextBlock Text="Nom" FontSize="12" Opacity="0.8" />
+            <TextBox Text="{Binding EditorName}" PlaceholderText="Ex. Mozart — violin1" />
+          </StackPanel>
+
+          <StackPanel Spacing="4">
+            <TextBlock Text="Fichier audio anéchoïque (.wav)" FontSize="12" Opacity="0.8" />
+            <Grid ColumnDefinitions="*,8,Auto">
+              <TextBox Text="{Binding EditorWavPath}" />
+              <Button Grid.Column="2" Content="Parcourir..." Command="{Binding BrowseWavCommand}" />
+            </Grid>
+          </StackPanel>
+
+          <StackPanel Spacing="4">
+            <TextBlock Text="Modèle 3D visuel (.glb, optionnel)" FontSize="12" Opacity="0.8" />
+            <Grid ColumnDefinitions="*,8,Auto">
+              <TextBox Text="{Binding EditorVisualModelPath}" PlaceholderText="Modèle d'instrument Blender (.glb)" />
+              <Button Grid.Column="2" Content="Parcourir..." Command="{Binding BrowseVisualGlbCommand}" />
+            </Grid>
+          </StackPanel>
+
+          <Grid ColumnDefinitions="*,12,*">
+            <StackPanel Spacing="4">
+              <TextBlock Text="Catégorie" FontSize="12" Opacity="0.8" />
+              <TextBox Text="{Binding EditorCategory}" />
+            </StackPanel>
+            <StackPanel Grid.Column="2" Spacing="4">
+              <TextBlock Text="Œuvre / Groupe" FontSize="12" Opacity="0.8" />
+              <TextBox Text="{Binding EditorWorkGroup}" />
+            </StackPanel>
+          </Grid>
+
+          <StackPanel Spacing="4">
+            <TextBlock Text="Type d'instrument" FontSize="12" Opacity="0.8" />
+            <TextBox Text="{Binding EditorInstrumentType}" PlaceholderText="violin, cello, horn..." />
+          </StackPanel>
+
+          <StackPanel Orientation="Horizontal" Spacing="10" Margin="0,8,0,0">
+            <Button Content="Enregistrer / Importer" Command="{Binding SaveSourceCommand}" Classes="accent" />
+            <Button Content="Supprimer" Command="{Binding DeleteSelectedSourceCommand}"
+                    IsEnabled="{Binding IsEditingExisting}" />
+          </StackPanel>
+
+          <TextBlock Text="{Binding StatusMessage}" Foreground="#66BB6A" TextWrapping="Wrap"
+                     IsVisible="{Binding StatusMessage, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+          <TextBlock Text="{Binding ErrorMessage}" Foreground="#EF5350" TextWrapping="Wrap"
+                     IsVisible="{Binding ErrorMessage, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+        </StackPanel>
+      </ScrollViewer>
+    </Border>
+  </Grid>
+</UserControl>

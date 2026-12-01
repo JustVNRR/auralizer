@@ -1,17 +1,77 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:Auralizer.UI.ViewModels"
+        xmlns:views="using:Auralizer.UI.Views"
         x:Class="Auralizer.UI.MainWindow"
-        Title="Auralizer"
-        Width="960"
-        Height="600"
+        x:DataType="vm:MainWindowViewModel"
+        Title="Auralizer — Binaural Acoustic Studio"
+        Width="1220"
+        Height="760"
+        MinWidth="960"
+        MinHeight="620"
         WindowStartupLocation="CenterScreen">
-  <Border Padding="32">
-    <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Spacing="12">
-      <TextBlock Text="Auralizer" FontSize="32" FontWeight="SemiBold" HorizontalAlignment="Center" />
-      <TextBlock x:Name="EngineStatusText"
-                 FontSize="14"
-                 Opacity="0.85"
-                 HorizontalAlignment="Center" />
-    </StackPanel>
-  </Border>
+  <Window.DataTemplates>
+    <DataTemplate DataType="vm:UsersViewModel">
+      <views:UsersView />
+    </DataTemplate>
+    <DataTemplate DataType="vm:RoomsViewModel">
+      <views:RoomsView />
+    </DataTemplate>
+    <DataTemplate DataType="vm:SourcesViewModel">
+      <views:SourcesView />
+    </DataTemplate>
+    <DataTemplate DataType="vm:AudioSettingsViewModel">
+      <views:AudioSettingsView />
+    </DataTemplate>
+  </Window.DataTemplates>
+
+  <Grid RowDefinitions="*,Auto">
+    <Grid ColumnDefinitions="230,*">
+      <!-- Navigation latérale -->
+      <Border Padding="16" BorderThickness="0,0,1,0"
+              BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}">
+        <Grid RowDefinitions="Auto,*,Auto" RowSpacing="16">
+          <StackPanel Spacing="4">
+            <TextBlock Text="Auralizer" FontSize="24" FontWeight="Bold" />
+            <TextBlock Text="{Binding EngineSummary}" FontSize="11" Opacity="0.65" TextWrapping="Wrap" />
+          </StackPanel>
+
+          <ListBox Grid.Row="1" SelectedIndex="{Binding SelectedSectionIndex}">
+            <ListBoxItem Content="Utilisateurs &amp; HRTF" Padding="10,8" />
+            <ListBoxItem Content="Salles d'écoute" Padding="10,8" />
+            <ListBoxItem Content="Sources anéchoïques" Padding="10,8" />
+            <ListBoxItem Content="Audio &amp; Réverbération" Padding="10,8" />
+          </ListBox>
+
+          <StackPanel Grid.Row="2" Spacing="8">
+            <Button Content="Démarrer / Arrêter Audio"
+                    Command="{Binding ToggleAudioCommand}"
+                    HorizontalAlignment="Stretch"
+                    HorizontalContentAlignment="Center"
+                    Classes="accent" />
+            <Button Content="Basculer thème Clair/Sombre"
+                    Command="{Binding ToggleThemeCommand}"
+                    HorizontalAlignment="Stretch"
+                    HorizontalContentAlignment="Center" />
+          </StackPanel>
+        </Grid>
+      </Border>
+
+      <!-- Vue active -->
+      <ContentControl Grid.Column="1" Padding="24"
+                      Content="{Binding CurrentSectionViewModel}" />
+    </Grid>
+
+    <!-- Barre de statut -->
+    <Border Grid.Row="1" Padding="16,8" BorderThickness="0,1,0,0"
+            BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}">
+      <Grid ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="20">
+        <TextBlock Text="{Binding GlobalStatusMessage}" FontSize="12" Opacity="0.85" VerticalAlignment="Center" />
+        <TextBlock Grid.Column="1" Text="{Binding ActiveUserSummary}" FontSize="12" Opacity="0.8" VerticalAlignment="Center" />
+        <TextBlock Grid.Column="2" Text="{Binding ActiveRoomSummary}" FontSize="12" Opacity="0.8" VerticalAlignment="Center" />
+        <TextBlock Grid.Column="3" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center"
+                   Text="{Binding AudioSettings.DspLoadPercent, StringFormat={}DSP {0:F1} %}" />
+      </Grid>
+    </Border>
+  </Grid>
 </Window>

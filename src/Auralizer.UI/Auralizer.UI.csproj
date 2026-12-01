@@ -13,10 +13,19 @@
     <PackageReference Include="Avalonia.Themes.Fluent" />
     <PackageReference Include="Avalonia.Fonts.Inter" />
     <PackageReference Include="CommunityToolkit.Mvvm" />
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection" />
   </ItemGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\Auralizer.Application\Auralizer.Application.csproj" />
     <ProjectReference Include="..\Auralizer.Infrastructure\Auralizer.Infrastructure.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Include="..\..\assets\hrtf\catalog.json"
+          Condition="Exists('..\..\assets\hrtf\catalog.json')">
+      <Link>assets\hrtf\catalog.json</Link>
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
   </ItemGroup>
 </Project>

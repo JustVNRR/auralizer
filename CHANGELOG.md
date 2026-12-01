@@ -6,6 +6,26 @@ Le format repose sur [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), e
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-02 — Sprint 4 : Interface Avalonia MVVM, écrans CRUD et panneau Audio/Réverbération
+
+### Ajouté
+- **Shell Avalonia 12 + MVVM (`CommunityToolkit.Mvvm`) et DI (`AppRuntimeHost`)** :
+  - Conteneur `Microsoft.Extensions.DependencyInjection` initialisant SQLite, le seeder legacy/PHENICX, les services applicatifs et `NativeEngineBridge`, avec copie de `assets/hrtf/catalog.json` vers le répertoire d'exécution.
+  - Navigation latérale entre 4 vues métier (`Utilisateurs`, `Salles`, `Sources`, `Audio / Réverbération`), barre de transport globale en mode **Concert** et barre d'état temps réel.
+  - Abstraction `IFilePickerService` / `AvaloniaFilePickerService` (sélection `.sofa`, `.glb`, `.wav`, `.obj`) et convertisseur `HexToBrushConverter`.
+- **Écrans CRUD complets** :
+  - **Utilisateurs (`UsersView` / `UsersViewModel`)** : liste, création, renommage, sélection d'une HRTF prédéfinie (`catalog.json`) ou d'un `.sofa` local, activation du profil par défaut et suppression.
+  - **Salles (`RoomsView` / `RoomsViewModel`)** : catalogue des salles, filtrage par recherche, import `.glb`, inspection métrique (volume, surface, absorption moyenne, matériaux), renommage, chargement acoustique dans le moteur et suppression.
+  - **Sources (`SourcesView` / `SourcesViewModel`)** : bibliothèque des sources anéchoïques (filtrage par texte et par groupe `PHENICX`/`Instrument`), import `.wav` + modèle visuel 3D `.glb`/`.obj`, gain par défaut, boucle, lecture/arrêt d'aperçu temps réel dans le moteur et suppression.
+  - **Audio / Réverbération (`AudioSettingsView` / `AudioSettingsViewModel`)** : sélection du périphérique de sortie WASAPI, sélection dynamique du plugin de réverbération et du mode (`Parametric`, `Hybrid`, `Convolution`), gain wet, et télémétrie temps réel (CPU %, XRuns, pic dB, $RT_{60}$, rayons/bounces Embree).
+
+### Modifié
+- Migration des tests gérés vers `xunit.v3` (`3.2.2`) pour compatibilité avec `Avalonia.Headless.XUnit` (`12.2.1`) et remplacement de `TextBox.Watermark` par `PlaceholderText` (Avalonia 12).
+
+### Tests
+- `Auralizer.Native.Tests` (9/9) : non-régression complète du moteur C++20 et des plugins de réverbération.
+- `Auralizer.Tests` (31/31) : ajout des tests unitaires MVVM (`UsersViewModelTests`, `RoomsViewModelTests`, `SourcesViewModelTests`, `AudioSettingsViewModelTests`) et du test UI headless Avalonia (`MainWindowHeadlessTests`).
+
 ## [0.4.0] - 2026-12-01 — Sprint 3 : Plugins de réverbération ABI C, Steam Audio Embree et FDN Light
 
 ### Ajouté

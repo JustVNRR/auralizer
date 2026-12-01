@@ -1,0 +1,121 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Auralizer.UI.ViewModels"
+             xmlns:ports="using:Auralizer.Application.Ports"
+             x:Class="Auralizer.UI.Views.AudioSettingsView"
+             x:DataType="vm:AudioSettingsViewModel">
+  <ScrollViewer>
+    <StackPanel Spacing="16">
+      <StackPanel Spacing="4">
+        <TextBlock Text="Sortie Audio WASAPI &amp; Moteur de Réverbération" FontSize="22" FontWeight="SemiBold" />
+        <TextBlock Text="Sélectionnez le périphérique de sortie Windows et changez de plugin de réverbération à chaud."
+                   Opacity="0.7" />
+      </StackPanel>
+
+      <!-- Périphérique WASAPI -->
+      <Border CornerRadius="8" Padding="16"
+              BorderThickness="1" BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}">
+        <StackPanel Spacing="12">
+          <Grid ColumnDefinitions="*,Auto">
+            <TextBlock Text="Périphérique de sortie WASAPI" FontSize="16" FontWeight="SemiBold" />
+            <Button Grid.Column="1" Content="Rafraîchir" Command="{Binding RefreshHardwareCommand}" />
+          </Grid>
+
+          <ComboBox ItemsSource="{Binding OutputDevices}"
+                    SelectedItem="{Binding SelectedOutputDevice}"
+                    HorizontalAlignment="Stretch">
+            <ComboBox.ItemTemplate>
+              <DataTemplate x:DataType="ports:AudioDeviceDescriptor">
+                <TextBlock Text="{Binding Name}" />
+              </DataTemplate>
+            </ComboBox.ItemTemplate>
+          </ComboBox>
+
+          <StackPanel Orientation="Horizontal" Spacing="10">
+            <Button Content="Démarrer l'audio" Command="{Binding StartAudioCommand}" Classes="accent"
+                    IsEnabled="{Binding !IsAudioRunning}" />
+            <Button Content="Arrêter l'audio" Command="{Binding StopAudioCommand}"
+                    IsEnabled="{Binding IsAudioRunning}" />
+            <TextBlock VerticalAlignment="Center" Opacity="0.75"
+                       Text="{Binding BufferLatencyMs, StringFormat={}Buffer 512 éch. / 48 kHz ({0:F1} ms)}" />
+          </StackPanel>
+        </StackPanel>
+      </Border>
+
+      <!-- Plugins de réverbération -->
+      <Border CornerRadius="8" Padding="16"
+              BorderThickness="1" BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}">
+        <StackPanel Spacing="12">
+          <TextBlock Text="Plugin de réverbération (ABI C dynamique)" FontSize="16" FontWeight="SemiBold" />
+
+          <Grid ColumnDefinitions="*,16,220">
+            <StackPanel Spacing="4">
+              <TextBlock Text="Plugin chargé depuis plugins/reverb/" FontSize="12" Opacity="0.8" />
+              <ComboBox ItemsSource="{Binding ReverbPlugins}"
+                        SelectedItem="{Binding SelectedReverbPlugin}"
+                        HorizontalAlignment="Stretch">
+                <ComboBox.ItemTemplate>
+                  <DataTemplate x:DataType="ports:ReverbPluginDescriptor">
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                      <TextBlock Text="{Binding PluginName}" FontWeight="SemiBold" />
+                      <TextBlock Text="{Binding PluginVersion}" Opacity="0.65" />
+                    </StackPanel>
+                  </DataTemplate>
+                </ComboBox.ItemTemplate>
+              </ComboBox>
+            </StackPanel>
+
+            <StackPanel Grid.Column="2" Spacing="4">
+              <TextBlock Text="Mode de simulation" FontSize="12" Opacity="0.8" />
+              <ComboBox ItemsSource="{Binding AvailableReverbModes}"
+                        SelectedItem="{Binding SelectedReverbMode}"
+                        HorizontalAlignment="Stretch" />
+            </StackPanel>
+          </Grid>
+
+          <StackPanel Spacing="4">
+            <Grid ColumnDefinitions="*,Auto">
+              <TextBlock Text="Niveau Réverbération (Wet Mix)" FontSize="12" Opacity="0.8" />
+              <TextBlock Grid.Column="1" Text="{Binding ReverbWetMix, StringFormat={}{0:P0}}" FontWeight="SemiBold" />
+            </Grid>
+            <Slider Minimum="0" Maximum="1" Value="{Binding ReverbWetMix}" />
+          </StackPanel>
+
+          <Button Content="Appliquer la réverbération" Command="{Binding ApplyReverbSettingsCommand}"
+                  HorizontalAlignment="Left" Classes="accent" />
+        </StackPanel>
+      </Border>
+
+      <!-- Télémétrie DSP -->
+      <Border CornerRadius="8" Padding="16"
+              BorderThickness="1" BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}">
+        <StackPanel Spacing="10">
+          <TextBlock Text="Télémétrie temps réel" FontSize="16" FontWeight="SemiBold" />
+
+          <Grid ColumnDefinitions="*,*,*,*" RowDefinitions="Auto,Auto" RowSpacing="4">
+            <TextBlock Text="Charge DSP Audio" FontSize="11" Opacity="0.7" />
+            <TextBlock Grid.Column="1" Text="Charge Réverb" FontSize="11" Opacity="0.7" />
+            <TextBlock Grid.Column="2" Text="Rayons Embree / Voix" FontSize="11" Opacity="0.7" />
+            <TextBlock Grid.Column="3" Text="RT60 estimé (1 kHz)" FontSize="11" Opacity="0.7" />
+
+            <TextBlock Grid.Row="1" Text="{Binding DspLoadPercent, StringFormat={}{0:F1} %}" FontSize="16" FontWeight="SemiBold" />
+            <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding ReverbCpuPercent, StringFormat={}{0:F1} %}" FontSize="16" FontWeight="SemiBold" />
+            <TextBlock Grid.Row="1" Grid.Column="2" FontSize="16" FontWeight="SemiBold">
+              <Run Text="{Binding ActiveRays}" />
+              <Run Text=" / " />
+              <Run Text="{Binding PlayingVoices}" />
+            </TextBlock>
+            <TextBlock Grid.Row="1" Grid.Column="3" Text="{Binding EstimatedRt60Mid, StringFormat={}{0:F2} s}" FontSize="16" FontWeight="SemiBold" />
+          </Grid>
+
+          <ProgressBar Minimum="0" Maximum="100" Value="{Binding DspLoadPercent}" Height="8" />
+        </StackPanel>
+      </Border>
+
+      <TextBlock Text="{Binding StatusMessage}" Foreground="#66BB6A" TextWrapping="Wrap"
+                 IsVisible="{Binding StatusMessage, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+      <TextBlock Text="{Binding ErrorMessage}" Foreground="#EF5350" TextWrapping="Wrap"
+                 IsVisible="{Binding ErrorMessage, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+    </StackPanel>
+  </ScrollViewer>
+</UserControl>

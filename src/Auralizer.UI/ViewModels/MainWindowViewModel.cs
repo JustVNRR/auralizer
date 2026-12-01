@@ -1,0 +1,153 @@
+using System.Globalization;
+using Auralizer.Application.Ports;
+using Avalonia.Styling;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+
+namespace Auralizer.UI.ViewModels;
+
+public sealed partial class MainWindowViewModel : ViewModelBase
+{
+    private readonly IAudioEnginePort _audioEngine;
+    private readonly IDataSeeder _seeder;
+    private readonly SeedOptions _seedOptions;
+
+    public MainWindowViewModel(
+        UsersViewModel users,
+        RoomsViewModel rooms,
+        SourcesViewModel sources,
+        AudioSettingsViewModel audioSettings,
+        IAudioEnginePort audioEngine,
+        IDataSeeder seeder,
+        SeedOptions seedOptions)
+    {
+        Users = users ?? throw new ArgumentNullException(nameof(users));
+        Rooms = rooms ?? throw new ArgumentNullException(nameof(rooms));
+        Sources = sources ?? throw new ArgumentNullException(nameof(sources));
+        AudioSettings = audioSettings ?? throw new ArgumentNullException(nameof(audioSettings));
+        _audioEngine = audioEngine ?? throw new ArgumentNullException(nameof(audioEngine));
+        _seeder = seeder ?? throw new ArgumentNullException(nameof(seeder));
+        _seedOptions = seedOptions ?? throw new ArgumentNullException(nameof(seedOptions));
+
+        Users.ActiveUserChanged += user =>
+            ActiveUserSummary = $"HRTF : {user.HrtfDisplayName ?? user.Name}";
+        Rooms.ActiveRoomChanged += room =>
+            ActiveRoomSummary = $"Salle : {room.Name}";
+
+        CurrentSectionViewModel = Users;
+        EngineSummary = string.Format(
+            CultureInfo.InvariantCulture,
+            "{0} API v{1} / Reverb ABI v{2}",
+            _audioEngine.GetEngineName(),
+            _audioEngine.GetApiVersion(),
+            _audioEngine.GetReverbAbiVersion());
+    }
+
+    public UsersViewModel Users { get; }
+
+    public RoomsViewModel Rooms { get; }
+
+    public SourcesViewModel Sources { get; }
+
+    public AudioSettingsViewModel AudioSettings { get; }
+
+    [ObservableProperty]
+    public partial int SelectedSectionIndex { get; set; }
+
+    [ObservableProperty]
+    public partial ViewModelBase CurrentSectionViewModel { get; private set; }
+
+    [ObservableProperty]
+    public partial bool IsDarkTheme { get; set; } = true;
+
+    [ObservableProperty]
+    public partial string EngineSummary { get; private set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial string ActiveUserSummary { get; private set; } = "HRTF : Défaut";
+
+    [ObservableProperty]
+    public partial string ActiveRoomSummary { get; private set; } = "Salle : Aucune";
+
+    [ObservableProperty]
+    public partial string GlobalStatusMessage { get; private set; } = "Initialisation...";
+
+    partial void OnSelectedSectionIndexChanged(int value)
+    {
+        CurrentSectionViewModel = value switch
+        {
+            0 => Users,
+            1 => Rooms,
+            2 => Sources,
+            3 => AudioSettings,
+            _ => Users,
+        };
+    }
+
+    [RelayCommand]
+    public void SelectSection(int index)
+    {
+        SelectedSectionIndex = index;
+    }
+
+    [RelayCommand]
+    public void ToggleTheme()
+    {
+        IsDarkTheme = !IsDarkTheme;
+        if (Avalonia.Application.Current is { } app)
+        {
+            app.RequestedThemeVariant = IsDarkTheme ? ThemeVariant.Dark : ThemeVariant.Light;
+        }
+    }
+
+    [RelayCommand]
+    public void ToggleAudio()
+    {
+        if (AudioSettings.IsAudioRunning)
+        {
+            AudioSettings.StopAudio();
+        }
+        else
+        {
+            AudioSettings.StartAudio();
+        }
+    }
+
+    public async Task InitializeAsync()
+    {
+        GlobalStatusMessage = "Indexation des salles, HRTF et sources anéchoïques...";
+        try
+        {
+            SeedSummary summary = await Task.Run(() => _seeder.SeedAsync(_seedOptions)).ConfigureAwait(true);
+
+            await Users.LoadAsync().ConfigureAwait(true);
+            await Rooms.LoadAsync().ConfigureAwait(true);
+            await Sources.LoadAsync().ConfigureAwait(true);
+            AudioSettings.RefreshHardware();
+
+            if (Users.ActiveUser is not null)
+            {
+                Users.ActivateProfile(Users.ActiveUser);
+            }
+
+            if (Rooms.SelectedRoom is not null)
+            {
+                await Rooms.LoadRoomIntoEngineAsync(Rooms.SelectedRoom).ConfigureAwait(true);
+            }
+
+            GlobalStatusMessage = string.Format(
+                CultureInfo.InvariantCulture,
+                "Prêt — {0} utilisateur(s), {1} salle(s), {2} source(s) (ajoutés au démarrage : +{3}/+{4}/+{5}).",
+                Users.Users.Count,
+                Rooms.Rooms.Count,
+                Sources.Sources.Count,
+                summary.UsersAdded,
+                summary.RoomsAdded,
+                summary.SourcesAdded);
+        }
+        catch (Exception ex) when (ex is IOException or InvalidDataException or InvalidOperationException)
+        {
+            GlobalStatusMessage = $"Erreur d'initialisation : {ex.Message}";
+        }
+    }
+}

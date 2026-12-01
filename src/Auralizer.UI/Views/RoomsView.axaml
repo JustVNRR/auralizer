@@ -1,0 +1,135 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Auralizer.UI.ViewModels"
+             xmlns:entities="using:Auralizer.Domain.Entities"
+             xmlns:conv="using:Auralizer.UI.Converters"
+             x:Class="Auralizer.UI.Views.RoomsView"
+             x:DataType="vm:RoomsViewModel">
+  <Grid ColumnDefinitions="320,16,*" RowDefinitions="Auto,*">
+    <StackPanel Grid.ColumnSpan="3" Spacing="4" Margin="0,0,0,16">
+      <TextBlock Text="Salles d'écoute (.glb)" FontSize="22" FontWeight="SemiBold" />
+      <TextBlock Text="Parcourez, importez et chargez la géométrie 3D et les propriétés acoustiques des salles."
+                 Opacity="0.7" />
+    </StackPanel>
+
+    <!-- Liste des salles -->
+    <Border Grid.Row="1" Grid.Column="0" CornerRadius="8" Padding="12"
+            BorderThickness="1" BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}">
+      <Grid RowDefinitions="Auto,Auto,*,Auto" RowSpacing="10">
+        <Grid ColumnDefinitions="*,Auto">
+          <TextBlock Text="Catalogue des salles" FontWeight="SemiBold" VerticalAlignment="Center" />
+          <Button Grid.Column="1" Content="+ Importer" Command="{Binding StartNewRoomCommand}" />
+        </Grid>
+
+        <TextBox Grid.Row="1" Text="{Binding SearchQuery}" PlaceholderText="Filtrer une salle..." />
+
+        <ListBox Grid.Row="2" ItemsSource="{Binding Rooms}" SelectedItem="{Binding SelectedRoom}">
+          <ListBox.ItemTemplate>
+            <DataTemplate x:DataType="entities:Room">
+              <StackPanel Spacing="2" Margin="4">
+                <TextBlock Text="{Binding Name}" FontWeight="SemiBold" />
+                <TextBlock FontSize="12" Opacity="0.7">
+                  <Run Text="{Binding SurfaceCount}" />
+                  <Run Text=" surfaces · " />
+                  <Run Text="{Binding ApproximateVolumeM3, StringFormat={}{0:F0}}" />
+                  <Run Text=" m³" />
+                </TextBlock>
+              </StackPanel>
+            </DataTemplate>
+          </ListBox.ItemTemplate>
+        </ListBox>
+
+        <Button Grid.Row="3" Content="Charger dans le moteur acoustique"
+                Command="{Binding LoadSelectedRoomIntoEngineCommand}"
+                HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
+                Classes="accent" />
+      </Grid>
+    </Border>
+
+    <!-- Détails + CRUD -->
+    <Border Grid.Row="1" Grid.Column="2" CornerRadius="8" Padding="16"
+            BorderThickness="1" BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}">
+      <ScrollViewer>
+        <StackPanel Spacing="14">
+          <Border CornerRadius="6" Padding="12"
+                  Background="{DynamicResource SystemControlBackgroundAltHighBrush}"
+                  IsVisible="{Binding SelectedRoom, Converter={x:Static ObjectConverters.IsNotNull}}">
+            <Grid ColumnDefinitions="*,*,*" RowDefinitions="Auto,Auto" RowSpacing="4">
+              <TextBlock Text="Surfaces" FontSize="11" Opacity="0.65" />
+              <TextBlock Grid.Column="1" Text="Triangles" FontSize="11" Opacity="0.65" />
+              <TextBlock Grid.Column="2" Text="Volume / Aire" FontSize="11" Opacity="0.65" />
+              <TextBlock Grid.Row="1" Text="{Binding SelectedRoom.SurfaceCount}" FontSize="16" FontWeight="SemiBold" />
+              <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding SelectedRoom.TriangleCount}" FontSize="16" FontWeight="SemiBold" />
+              <TextBlock Grid.Row="1" Grid.Column="2" FontSize="16" FontWeight="SemiBold">
+                <Run Text="{Binding SelectedRoom.ApproximateVolumeM3, StringFormat={}{0:F0}}" />
+                <Run Text=" m³ / " />
+                <Run Text="{Binding SelectedRoom.TotalSurfaceAreaM2, StringFormat={}{0:F0}}" />
+                <Run Text=" m²" />
+              </TextBlock>
+            </Grid>
+          </Border>
+
+          <StackPanel Spacing="4">
+            <TextBlock Text="Nom de la salle" FontSize="12" Opacity="0.8" />
+            <TextBox Text="{Binding EditorName}" PlaceholderText="Ex. Musikverein" />
+          </StackPanel>
+
+          <StackPanel Spacing="4">
+            <TextBlock Text="Description" FontSize="12" Opacity="0.8" />
+            <TextBox Text="{Binding EditorDescription}" PlaceholderText="Description acoustique" />
+          </StackPanel>
+
+          <StackPanel Spacing="4">
+            <TextBlock Text="Modèle visuel 3D (.glb)" FontSize="12" Opacity="0.8" />
+            <Grid ColumnDefinitions="*,8,Auto">
+              <TextBox Text="{Binding EditorVisualModelPath}" />
+              <Button Grid.Column="2" Content="Parcourir..." Command="{Binding BrowseVisualGlbCommand}" />
+            </Grid>
+          </StackPanel>
+
+          <StackPanel Spacing="4">
+            <TextBlock Text="Modèle acoustique (.glb)" FontSize="12" Opacity="0.8" />
+            <Grid ColumnDefinitions="*,8,Auto">
+              <TextBox Text="{Binding EditorAcousticModelPath}" />
+              <Button Grid.Column="2" Content="Parcourir..." Command="{Binding BrowseAcousticGlbCommand}" />
+            </Grid>
+          </StackPanel>
+
+          <StackPanel Orientation="Horizontal" Spacing="10">
+            <Button Content="Enregistrer / Importer" Command="{Binding SaveRoomCommand}" Classes="accent" />
+            <Button Content="Supprimer" Command="{Binding DeleteSelectedRoomCommand}"
+                    IsEnabled="{Binding IsEditingExisting}" />
+          </StackPanel>
+
+          <TextBlock Text="{Binding StatusMessage}" Foreground="#66BB6A" TextWrapping="Wrap"
+                     IsVisible="{Binding StatusMessage, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+          <TextBlock Text="{Binding ErrorMessage}" Foreground="#EF5350" TextWrapping="Wrap"
+                     IsVisible="{Binding ErrorMessage, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+
+          <StackPanel Spacing="6" IsVisible="{Binding CatalogMaterials.Count}">
+            <TextBlock Text="Échantillon du catalogue matériaux" FontSize="13" FontWeight="SemiBold" />
+            <ItemsControl ItemsSource="{Binding CatalogMaterials}">
+              <ItemsControl.ItemsPanel>
+                <ItemsPanelTemplate>
+                  <WrapPanel Orientation="Horizontal" />
+                </ItemsPanelTemplate>
+              </ItemsControl.ItemsPanel>
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="entities:AcousticMaterial">
+                  <Border Margin="0,0,6,6" Padding="6,3" CornerRadius="4"
+                          BorderThickness="1" BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}">
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                      <Border Width="12" Height="12" CornerRadius="2"
+                              Background="{Binding ColorHex, Converter={x:Static conv:HexToBrushConverter.Instance}}" />
+                      <TextBlock Text="{Binding Name}" FontSize="11" />
+                    </StackPanel>
+                  </Border>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </StackPanel>
+        </StackPanel>
+      </ScrollViewer>
+    </Border>
+  </Grid>
+</UserControl>

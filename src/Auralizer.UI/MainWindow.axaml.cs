@@ -1,37 +1,40 @@
-using System.Globalization;
-using Auralizer.Infrastructure.Audio;
+using Auralizer.UI.ViewModels;
 using Avalonia.Controls;
+using Avalonia.Threading;
 
 namespace Auralizer.UI;
 
 public partial class MainWindow : Window
 {
+    private DispatcherTimer? _telemetryTimer;
+
     public MainWindow()
     {
         InitializeComponent();
-        EngineStatusText.Text = ResolveEngineStatus();
+        Opened += OnWindowOpened;
+        Closed += OnWindowClosed;
     }
 
-    private static string ResolveEngineStatus()
+    private void OnWindowOpened(object? sender, EventArgs e)
     {
-        if (Design.IsDesignMode)
+        if (DataContext is not MainWindowViewModel vm)
         {
-            return "Moteur natif : mode aperçu";
+            return;
         }
 
-        try
+        _ = vm.InitializeAsync();
+
+        _telemetryTimer = new DispatcherTimer
         {
-            using NativeEngineBridge bridge = new();
-            return string.Format(
-                CultureInfo.InvariantCulture,
-                "Moteur natif : {0} (API v{1}, Reverb ABI v{2})",
-                bridge.GetEngineName(),
-                bridge.GetApiVersion(),
-                bridge.GetReverbAbiVersion());
-        }
-        catch (DllNotFoundException)
-        {
-            return "Moteur natif indisponible (AuralizerEngine.dll introuvable)";
-        }
+            Interval = TimeSpan.FromMilliseconds(250),
+        };
+        _telemetryTimer.Tick += (_, _) => vm.AudioSettings.RefreshTelemetry();
+        _telemetryTimer.Start();
+    }
+
+    private void OnWindowClosed(object? sender, EventArgs e)
+    {
+        _telemetryTimer?.Stop();
+        _telemetryTimer = null;
     }
 }
