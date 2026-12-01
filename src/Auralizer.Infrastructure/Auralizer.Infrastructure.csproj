@@ -16,6 +16,10 @@
 
   <Target Name="IncludeNativeRuntimeBinaries" BeforeTargets="AssignTargetPaths">
     <ItemGroup>
+      <_NativeReverbPluginFiles Include="$(NativeArtifactsDir)plugins\reverb\*.dll"
+                                Condition="Exists('$(NativeArtifactsDir)plugins\reverb')" />
+    </ItemGroup>
+    <ItemGroup>
       <None Include="$(NativeArtifactsDir)AuralizerEngine.dll"
             Condition="Exists('$(NativeArtifactsDir)AuralizerEngine.dll')">
         <Link>AuralizerEngine.dll</Link>
@@ -26,9 +30,9 @@
         <Link>phonon.dll</Link>
         <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
       </None>
-      <None Include="$(NativeArtifactsDir)plugins\reverb\*.dll"
-            Condition="Exists('$(NativeArtifactsDir)plugins\reverb')">
-        <Link>plugins\reverb\%(Filename)%(Extension)</Link>
+      <None Include="@(_NativeReverbPluginFiles)"
+            Condition="'@(_NativeReverbPluginFiles)' != ''">
+        <Link>plugins\reverb\%(_NativeReverbPluginFiles.Filename)%(_NativeReverbPluginFiles.Extension)</Link>
         <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
       </None>
     </ItemGroup>

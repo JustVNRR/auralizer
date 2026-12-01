@@ -5,6 +5,9 @@
 #ifndef WIN32_LEAN_AND_MEAN
 #    define WIN32_LEAN_AND_MEAN
 #endif
+#ifndef NOMINMAX
+#    define NOMINMAX
+#endif
 #include <Windows.h>
 
 #include <array>
@@ -45,6 +48,70 @@ struct EngineGuard
         }
     }
 };
+
+struct BoxGeometryData
+{
+    std::vector<float> vertices_xyz;
+    std::vector<int32_t> triangle_indices;
+    std::vector<int32_t> material_indices;
+    AuralizerReverbMaterial material{};
+    float volume = 0.0f;
+    float area = 0.0f;
+};
+
+BoxGeometryData make_box_room(float width, float height, float depth, float alpha)
+{
+    BoxGeometryData data;
+    const float hx = width * 0.5f;
+    const float hz = depth * 0.5f;
+
+    data.vertices_xyz = {
+        -hx, 0.0f, -hz,
+         hx, 0.0f, -hz,
+         hx, height, -hz,
+        -hx, height, -hz,
+        -hx, 0.0f,  hz,
+         hx, 0.0f,  hz,
+         hx, height,  hz,
+        -hx, height,  hz,
+    };
+
+    data.triangle_indices = {
+        0, 2, 1, 0, 3, 2,
+        4, 5, 6, 4, 6, 7,
+        0, 1, 5, 0, 5, 4,
+        3, 7, 6, 3, 6, 2,
+        0, 4, 7, 0, 7, 3,
+        1, 2, 6, 1, 6, 5,
+    };
+
+    data.material_indices.assign(12, 0);
+    data.material.absorption[0] = alpha;
+    data.material.absorption[1] = alpha;
+    data.material.absorption[2] = alpha;
+    data.material.scattering = 0.25f;
+    data.material.transmission[0] = 0.02f;
+    data.material.transmission[1] = 0.02f;
+    data.material.transmission[2] = 0.02f;
+    data.volume = width * height * depth;
+    data.area = 2.0f * ((width * height) + (width * depth) + (height * depth));
+    return data;
+}
+
+AuralizerReverbGeometry to_c_geometry(const BoxGeometryData& box)
+{
+    AuralizerReverbGeometry geom{};
+    geom.vertices_xyz = box.vertices_xyz.data();
+    geom.vertex_count = static_cast<uint32_t>(box.vertices_xyz.size() / 3u);
+    geom.triangle_indices = box.triangle_indices.data();
+    geom.triangle_material_indices = box.material_indices.data();
+    geom.triangle_count = static_cast<uint32_t>(box.triangle_indices.size() / 3u);
+    geom.materials = &box.material;
+    geom.material_count = 1u;
+    geom.room_volume_m3 = box.volume;
+    geom.room_surface_area_m2 = box.area;
+    return geom;
+}
 
 std::vector<float> make_sine_wave(float freq_hz, uint32_t sample_rate, uint32_t frames)
 {
@@ -164,24 +231,185 @@ public:
         AuralizerReverbCapabilities caps{};
         plugin->get_capabilities(&caps);
         Assert::AreEqual(AURALIZER_REVERB_API_VERSION, caps.api_version);
-        Assert::AreEqual(std::string("FDN Light"), std::string(caps.plugin_name));
+        Assert::AreEqual(std::string("fdn_light"), std::string(caps.plugin_id));
 
-        const AuralizerReverbConfig config{ 48000u, 256u, 1u };
+        const AuralizerReverbConfig config{ 48000u, 512u, 1u, AURALIZER_REVERB_MODE_PARAMETRIC };
         AuralizerReverbHandle handle = nullptr;
         Assert::AreEqual(0, plugin->create(&config, &handle));
         Assert::IsNotNull(handle);
 
-        const std::array<float, 4> mono{ 0.25f, -0.5f, 0.75f, 0.0f };
-        std::array<float, 8> stereo{};
-        Assert::AreEqual(0, plugin->process_block(handle, mono.data(), stereo.data(), 4u));
-        Assert::AreEqual(0.25f, stereo[0]);
-        Assert::AreEqual(0.25f, stereo[1]);
-        Assert::AreEqual(-0.5f, stereo[2]);
-        Assert::AreEqual(-0.5f, stereo[3]);
+        std::vector<float> burst = make_sine_wave(440.0f, 48000u, 4096u);
+        std::vector<float> stereo(4096u * 2u, 0.0f);
+        Assert::AreEqual(0, plugin->process_block(handle, burst.data(), stereo.data(), 4096u));
+
+        double rmsL = 0.0, rmsR = 0.0;
+        compute_lr_rms(stereo, rmsL, rmsR);
+        Assert::IsTrue(rmsL > 1e-4 && rmsR > 1e-4, L"FDN Light should produce reverberant energy.");
 
         plugin->reset(handle);
         plugin->destroy(handle);
         FreeLibrary(dll);
+    }
+
+    TEST_METHOD(FdnLightReverbTailReflectsRoomAbsorption)
+    {
+        const auto plugin_path = get_current_module_dir() / L"plugins" / L"reverb" / L"reverb_fdn_light.dll";
+        HMODULE dll = LoadLibraryW(plugin_path.c_str());
+        Assert::IsNotNull(dll);
+
+        const auto get_plugin = reinterpret_cast<AuralizerReverbGetPluginV1Fn>(
+            GetProcAddress(dll, "auralizer_reverb_get_plugin_v1"));
+        const AuralizerReverbPluginV1* plugin = get_plugin();
+        const AuralizerReverbConfig config{ 48000u, 512u, 1u, AURALIZER_REVERB_MODE_PARAMETRIC };
+
+        AuralizerReverbHandle hallHandle = nullptr;
+        AuralizerReverbHandle studioHandle = nullptr;
+        Assert::AreEqual(0, plugin->create(&config, &hallHandle));
+        Assert::AreEqual(0, plugin->create(&config, &studioHandle));
+
+        const auto hallBox = make_box_room(20.0f, 15.0f, 25.0f, 0.06f);
+        const auto studioBox = make_box_room(5.0f, 3.0f, 5.0f, 0.72f);
+        const auto hallGeom = to_c_geometry(hallBox);
+        const auto studioGeom = to_c_geometry(studioBox);
+
+        Assert::AreEqual(0, plugin->set_geometry(hallHandle, &hallGeom));
+        Assert::AreEqual(0, plugin->set_geometry(studioHandle, &studioGeom));
+
+        AuralizerReverbStats hallStats{};
+        AuralizerReverbStats studioStats{};
+        plugin->get_stats(hallHandle, &hallStats);
+        plugin->get_stats(studioHandle, &studioStats);
+        Assert::IsTrue(hallStats.estimated_rt60_mid > studioStats.estimated_rt60_mid * 3.0f,
+                       L"Hall RT60 should be significantly longer than treated studio RT60.");
+
+        const auto burst = make_sine_wave(500.0f, 48000u, 4096u);
+        const std::vector<float> silence(16384u, 0.0f);
+        std::vector<float> hallOut(16384u * 2u, 0.0f);
+        std::vector<float> studioOut(16384u * 2u, 0.0f);
+
+        Assert::AreEqual(0, plugin->process_block(hallHandle, burst.data(), hallOut.data(), 4096u));
+        Assert::AreEqual(0, plugin->process_block(studioHandle, burst.data(), studioOut.data(), 4096u));
+
+        // Measure tail after silence input
+        Assert::AreEqual(0, plugin->process_block(hallHandle, silence.data(), hallOut.data(), 16384u));
+        Assert::AreEqual(0, plugin->process_block(studioHandle, silence.data(), studioOut.data(), 16384u));
+
+        double hallL = 0.0, hallR = 0.0, studioL = 0.0, studioR = 0.0;
+        compute_lr_rms(hallOut, hallL, hallR);
+        compute_lr_rms(studioOut, studioL, studioR);
+        Assert::IsTrue(hallL > studioL * 2.0, L"Hall tail energy should exceed treated studio tail.");
+
+        plugin->destroy(hallHandle);
+        plugin->destroy(studioHandle);
+        FreeLibrary(dll);
+    }
+
+    TEST_METHOD(SteamAudioEmbreePluginProducesSpatialReverbTailOnRoomGeometry)
+    {
+        const auto plugin_path = get_current_module_dir() / L"plugins" / L"reverb" / L"reverb_steamaudio.dll";
+        Assert::IsTrue(std::filesystem::exists(plugin_path), L"reverb_steamaudio.dll should exist.");
+
+        HMODULE dll = LoadLibraryW(plugin_path.c_str());
+        Assert::IsNotNull(dll);
+
+        const auto get_plugin = reinterpret_cast<AuralizerReverbGetPluginV1Fn>(
+            GetProcAddress(dll, "auralizer_reverb_get_plugin_v1"));
+        Assert::IsNotNull(reinterpret_cast<const void*>(get_plugin));
+        const AuralizerReverbPluginV1* plugin = get_plugin();
+
+        AuralizerReverbCapabilities caps{};
+        plugin->get_capabilities(&caps);
+        Assert::AreEqual(std::string("steamaudio"), std::string(caps.plugin_id));
+        Assert::AreEqual(1u, caps.supports_raytracing);
+        Assert::AreEqual(1u, caps.supports_ambisonics);
+
+        const AuralizerReverbConfig config{ 48000u, 512u, 1u, AURALIZER_REVERB_MODE_HYBRID };
+        AuralizerReverbHandle handle = nullptr;
+        Assert::AreEqual(0, plugin->create(&config, &handle));
+        Assert::IsNotNull(handle);
+
+        const auto box = make_box_room(14.0f, 8.0f, 18.0f, 0.12f);
+        const auto geom = to_c_geometry(box);
+        Assert::AreEqual(0, plugin->set_geometry(handle, &geom));
+        plugin->update_listener(handle, 0.0f, 1.7f, 4.0f, 0.0f, 0.0f, -1.0f, 0.0f, 1.0f, 0.0f);
+        plugin->update_source_centroid(handle, 0.0f, 1.5f, -4.0f);
+        Assert::AreEqual(0, plugin->flush_simulation(handle));
+
+        AuralizerReverbStats stats{};
+        plugin->get_stats(handle, &stats);
+        Assert::AreEqual(0u, stats.degraded_mode, L"Expected Embree to be active.");
+        Assert::IsTrue(stats.active_rays >= 1024u);
+
+        const auto burst = make_sine_wave(800.0f, 48000u, 2048u);
+        const std::vector<float> silence(4096u, 0.0f);
+        std::vector<float> out(4096u * 2u, 0.0f);
+
+        Assert::AreEqual(0, plugin->process_block(handle, burst.data(), out.data(), 2048u));
+        Assert::AreEqual(0, plugin->process_block(handle, silence.data(), out.data(), 4096u));
+
+        double rmsL = 0.0, rmsR = 0.0;
+        compute_lr_rms(out, rmsL, rmsR);
+        Assert::IsTrue(rmsL > 1e-4 && rmsR > 1e-4, L"Expected non-zero Hybrid Embree reverb tail.");
+
+        // Rapid listener movement should stay finite and stable.
+        for (int step = 0; step < 5; ++step)
+        {
+            plugin->update_listener(
+                handle,
+                static_cast<float>(step) * 0.5f, 1.7f, 3.0f - static_cast<float>(step) * 0.3f,
+                0.2f * static_cast<float>(step), 0.0f, -1.0f,
+                0.0f, 1.0f, 0.0f);
+            Assert::AreEqual(0, plugin->process_block(handle, burst.data(), out.data(), 512u));
+        }
+
+        plugin->destroy(handle);
+        FreeLibrary(dll);
+    }
+
+    TEST_METHOD(EngineDiscoversAndHotSwapsReverbPluginsWithoutRecompilation)
+    {
+        EngineGuard engine;
+        const AuralizerEngineConfig cfg{ 48000u, 512u };
+        Assert::AreEqual(0, auralizer_engine_create(&cfg, &engine.handle));
+
+        const uint32_t pluginCount = auralizer_engine_get_reverb_plugin_count(engine.handle);
+        Assert::IsTrue(pluginCount >= 2u, L"Expected both fdn_light and steamaudio plugins.");
+
+        const auto box = make_box_room(12.0f, 7.0f, 15.0f, 0.14f);
+        const auto geom = to_c_geometry(box);
+        Assert::AreEqual(0, auralizer_engine_set_room_geometry(engine.handle, &geom));
+        Assert::AreEqual(0, auralizer_engine_set_reverb_wet_mix(engine.handle, 0.5f));
+
+        const auto sine = make_sine_wave(440.0f, 48000u, 8192u);
+        Assert::AreEqual(0, auralizer_engine_add_source_from_pcm(
+            engine.handle, 1u, sine.data(), sine.size(), 48000u, 0.0f, 1.5f, -3.0f));
+        Assert::AreEqual(0, auralizer_engine_concert_play(engine.handle));
+
+        std::vector<float> out(1024u * 2u, 0.0f);
+        double rmsL = 0.0, rmsR = 0.0;
+
+        Assert::AreEqual(0, auralizer_engine_select_reverb_plugin(engine.handle, "fdn_light", AURALIZER_REVERB_MODE_PARAMETRIC));
+        Assert::AreEqual(0, auralizer_engine_render_offline(engine.handle, out.data(), 1024u));
+        compute_lr_rms(out, rmsL, rmsR);
+        Assert::IsTrue(rmsL > 1e-3 && rmsR > 1e-3);
+
+        Assert::AreEqual(0, auralizer_engine_select_reverb_plugin(engine.handle, "steamaudio", AURALIZER_REVERB_MODE_PARAMETRIC));
+        Assert::AreEqual(0, auralizer_engine_flush_reverb_simulation(engine.handle));
+        Assert::AreEqual(0, auralizer_engine_render_offline(engine.handle, out.data(), 1024u));
+        compute_lr_rms(out, rmsL, rmsR);
+        Assert::IsTrue(rmsL > 1e-3 && rmsR > 1e-3);
+
+        Assert::AreEqual(0, auralizer_engine_select_reverb_plugin(engine.handle, "steamaudio", AURALIZER_REVERB_MODE_HYBRID));
+        Assert::AreEqual(0, auralizer_engine_flush_reverb_simulation(engine.handle));
+        Assert::AreEqual(0, auralizer_engine_render_offline(engine.handle, out.data(), 1024u));
+        compute_lr_rms(out, rmsL, rmsR);
+        Assert::IsTrue(rmsL > 1e-3 && rmsR > 1e-3);
+
+        Assert::AreEqual(0, auralizer_engine_select_reverb_plugin(engine.handle, "steamaudio", AURALIZER_REVERB_MODE_CONVOLUTION));
+        Assert::AreEqual(0, auralizer_engine_flush_reverb_simulation(engine.handle));
+        Assert::AreEqual(0, auralizer_engine_render_offline(engine.handle, out.data(), 1024u));
+        compute_lr_rms(out, rmsL, rmsR);
+        Assert::IsTrue(rmsL > 1e-3 && rmsR > 1e-3);
     }
 
     TEST_METHOD(BinauralSpatializationProducesExpectedLeftRightIld)

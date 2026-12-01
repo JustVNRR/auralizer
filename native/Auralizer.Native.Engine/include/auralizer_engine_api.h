@@ -1,6 +1,7 @@
 #ifndef AURALIZER_ENGINE_API_H
 #define AURALIZER_ENGINE_API_H
 
+#include "auralizer/reverb_plugin_api.h"
 #include <stdint.h>
 
 #ifdef __cplusplus
@@ -39,6 +40,18 @@ typedef struct AuralizerEngineStats
     uint64_t concert_frame_cursor;
     float dsp_load_percent;
 } AuralizerEngineStats;
+
+typedef struct AuralizerReverbPluginInfo
+{
+    uint32_t index;
+    uint32_t supports_gpu;
+    uint32_t supports_raytracing;
+    uint32_t supports_ambisonics;
+    uint32_t supported_modes_mask;
+    char plugin_id[64];
+    char plugin_name[128];
+    char plugin_version[32];
+} AuralizerReverbPluginInfo;
 
 AURALIZER_ENGINE_API uint32_t auralizer_engine_get_api_version(void);
 AURALIZER_ENGINE_API uint32_t auralizer_engine_get_reverb_abi_version(void);
@@ -124,6 +137,26 @@ AURALIZER_ENGINE_API int32_t auralizer_engine_concert_stop(AuralizerEngineHandle
 AURALIZER_ENGINE_API int32_t auralizer_engine_concert_seek(
     AuralizerEngineHandle engine,
     uint64_t frame_index);
+
+AURALIZER_ENGINE_API uint32_t auralizer_engine_get_reverb_plugin_count(AuralizerEngineHandle engine);
+AURALIZER_ENGINE_API int32_t auralizer_engine_get_reverb_plugin_info(
+    AuralizerEngineHandle engine,
+    uint32_t index,
+    AuralizerReverbPluginInfo* out_info);
+AURALIZER_ENGINE_API int32_t auralizer_engine_select_reverb_plugin(
+    AuralizerEngineHandle engine,
+    const char* plugin_id_utf8,
+    uint32_t mode);
+AURALIZER_ENGINE_API int32_t auralizer_engine_set_reverb_wet_mix(
+    AuralizerEngineHandle engine,
+    float wet_gain);
+AURALIZER_ENGINE_API int32_t auralizer_engine_set_room_geometry(
+    AuralizerEngineHandle engine,
+    const AuralizerReverbGeometry* geometry);
+AURALIZER_ENGINE_API int32_t auralizer_engine_flush_reverb_simulation(AuralizerEngineHandle engine);
+AURALIZER_ENGINE_API int32_t auralizer_engine_get_reverb_stats(
+    AuralizerEngineHandle engine,
+    AuralizerReverbStats* out_stats);
 
 AURALIZER_ENGINE_API int32_t auralizer_engine_render_offline(
     AuralizerEngineHandle engine,

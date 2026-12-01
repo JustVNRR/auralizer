@@ -1,6 +1,8 @@
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using Auralizer.Application.Ports;
+using Auralizer.Domain.Acoustics;
+using Auralizer.Domain.Entities;
 using Auralizer.Domain.ValueObjects;
 
 namespace Auralizer.Infrastructure.Audio;
@@ -191,6 +193,175 @@ public sealed unsafe partial class NativeEngineBridge : IAudioEnginePort
         EnsureSuccess(auralizer_engine_concert_seek(handle, frameIndex), nameof(ConcertSeek));
     }
 
+    public IReadOnlyList<ReverbPluginDescriptor> GetReverbPlugins()
+    {
+        nint handle = EnsureInitialized();
+        uint count = auralizer_engine_get_reverb_plugin_count(handle);
+        List<ReverbPluginDescriptor> plugins = new((int)count);
+
+        for (uint i = 0; i < count; i++)
+        {
+            NativeReverbPluginInfo info = default;
+            if (auralizer_engine_get_reverb_plugin_info(handle, i, &info) == 0)
+            {
+                string id = Marshal.PtrToStringUTF8((nint)info.PluginId) ?? string.Empty;
+                string name = Marshal.PtrToStringUTF8((nint)info.PluginName) ?? id;
+                string version = Marshal.PtrToStringUTF8((nint)info.PluginVersion) ?? "0.0.0";
+                plugins.Add(new ReverbPluginDescriptor(
+                    info.Index,
+                    id,
+                    name,
+                    version,
+                    info.SupportsGpu != 0,
+                    info.SupportsRaytracing != 0,
+                    info.SupportsAmbisonics != 0,
+                    info.SupportedModesMask));
+            }
+        }
+
+        return plugins;
+    }
+
+    public void SelectReverbPlugin(string pluginId, ReverbMode mode)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(pluginId);
+        nint handle = EnsureInitialized();
+        EnsureSuccess(
+            auralizer_engine_select_reverb_plugin(handle, pluginId, (uint)mode),
+            nameof(SelectReverbPlugin));
+    }
+
+    public void SetReverbWetMix(float wetGain)
+    {
+        nint handle = EnsureInitialized();
+        EnsureSuccess(auralizer_engine_set_reverb_wet_mix(handle, wetGain), nameof(SetReverbWetMix));
+    }
+
+    public void SetRoomGeometry(AcousticRoomGeometry geometry, IReadOnlyList<AcousticMaterial> materials)
+    {
+        ArgumentNullException.ThrowIfNull(geometry);
+        ArgumentNullException.ThrowIfNull(materials);
+
+        nint handle = EnsureInitialized();
+
+        List<NativeReverbMaterial> nativeMaterials = [];
+        Dictionary<int, int> catalogToIndex = [];
+
+        foreach (AcousticMaterial mat in materials)
+        {
+            if (catalogToIndex.ContainsKey(mat.CatalogMaterialId))
+            {
+                continue;
+            }
+
+            (float low, float mid, float high) = mat.Absorption.ToThreeBandAbsorption();
+            float scatter = mat.Scattering.AverageActiveBands();
+            float trans = mat.Transmission;
+
+            NativeReverbMaterial nativeMat = default;
+            nativeMat.Absorption[0] = low;
+            nativeMat.Absorption[1] = mid;
+            nativeMat.Absorption[2] = high;
+            nativeMat.Scattering = scatter;
+            nativeMat.Transmission[0] = trans;
+            nativeMat.Transmission[1] = trans;
+            nativeMat.Transmission[2] = trans;
+
+            catalogToIndex[mat.CatalogMaterialId] = nativeMaterials.Count;
+            nativeMaterials.Add(nativeMat);
+        }
+
+        if (nativeMaterials.Count == 0)
+        {
+            NativeReverbMaterial fallback = default;
+            fallback.Absorption[0] = 0.15f;
+            fallback.Absorption[1] = 0.20f;
+            fallback.Absorption[2] = 0.25f;
+            fallback.Scattering = 0.15f;
+            fallback.Transmission[0] = 0.05f;
+            fallback.Transmission[1] = 0.05f;
+            fallback.Transmission[2] = 0.05f;
+            nativeMaterials.Add(fallback);
+        }
+
+        List<float> verticesXyz = [];
+        List<int> triangleIndices = [];
+        List<int> triangleMaterialIndices = [];
+
+        foreach (AcousticSurfaceData surface in geometry.Surfaces)
+        {
+            int baseVertex = verticesXyz.Count / 3;
+            foreach (Vector3D v in surface.Vertices)
+            {
+                verticesXyz.Add(v.X);
+                verticesXyz.Add(v.Y);
+                verticesXyz.Add(v.Z);
+            }
+
+            int matIdx = catalogToIndex.TryGetValue(surface.CatalogMaterialId, out int foundIdx)
+                ? foundIdx
+                : 0;
+
+            for (int i = 0; i + 2 < surface.TriangleIndices.Count; i += 3)
+            {
+                triangleIndices.Add(baseVertex + surface.TriangleIndices[i]);
+                triangleIndices.Add(baseVertex + surface.TriangleIndices[i + 1]);
+                triangleIndices.Add(baseVertex + surface.TriangleIndices[i + 2]);
+                triangleMaterialIndices.Add(matIdx);
+            }
+        }
+
+        if (verticesXyz.Count == 0 || triangleIndices.Count == 0)
+        {
+            throw new InvalidOperationException("La géométrie de salle ne contient aucun triangle.");
+        }
+
+        float[] verticesArr = [.. verticesXyz];
+        int[] triIdxArr = [.. triangleIndices];
+        int[] triMatArr = [.. triangleMaterialIndices];
+        NativeReverbMaterial[] matArr = [.. nativeMaterials];
+
+        fixed (float* pVerts = verticesArr)
+        fixed (int* pTriIdx = triIdxArr)
+        fixed (int* pTriMat = triMatArr)
+        fixed (NativeReverbMaterial* pMats = matArr)
+        {
+            NativeReverbGeometry nativeGeom = new()
+            {
+                VerticesXyz = pVerts,
+                VertexCount = (uint)(verticesArr.Length / 3),
+                TriangleIndices = pTriIdx,
+                TriangleMaterialIndices = pTriMat,
+                TriangleCount = (uint)(triIdxArr.Length / 3),
+                Materials = pMats,
+                MaterialCount = (uint)matArr.Length,
+                RoomVolumeM3 = geometry.ApproximateVolumeM3,
+                RoomSurfaceAreaM2 = geometry.TotalSurfaceAreaM2,
+            };
+
+            EnsureSuccess(auralizer_engine_set_room_geometry(handle, &nativeGeom), nameof(SetRoomGeometry));
+        }
+    }
+
+    public void FlushReverbSimulation()
+    {
+        nint handle = EnsureInitialized();
+        EnsureSuccess(auralizer_engine_flush_reverb_simulation(handle), nameof(FlushReverbSimulation));
+    }
+
+    public ReverbStats GetReverbStats()
+    {
+        nint handle = EnsureInitialized();
+        NativeReverbStats stats = default;
+        EnsureSuccess(auralizer_engine_get_reverb_stats(handle, &stats), nameof(GetReverbStats));
+        return new ReverbStats(
+            stats.CpuUsagePercent,
+            stats.ActiveRays,
+            stats.DegradedMode != 0,
+            (ReverbMode)stats.ActiveMode,
+            stats.EstimatedRt60Mid);
+    }
+
     public void RenderOffline(Span<float> stereoInterleavedBuffer, uint frameCount)
     {
         if (stereoInterleavedBuffer.Length < (int)(frameCount * 2))
@@ -273,6 +444,51 @@ public sealed unsafe partial class NativeEngineBridge : IAudioEnginePort
         public uint PlayingVoices;
         public ulong ConcertFrameCursor;
         public float DspLoadPercent;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct NativeReverbPluginInfo
+    {
+        public uint Index;
+        public uint SupportsGpu;
+        public uint SupportsRaytracing;
+        public uint SupportsAmbisonics;
+        public uint SupportedModesMask;
+        public fixed byte PluginId[64];
+        public fixed byte PluginName[128];
+        public fixed byte PluginVersion[32];
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct NativeReverbMaterial
+    {
+        public fixed float Absorption[3];
+        public float Scattering;
+        public fixed float Transmission[3];
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct NativeReverbGeometry
+    {
+        public float* VerticesXyz;
+        public uint VertexCount;
+        public int* TriangleIndices;
+        public int* TriangleMaterialIndices;
+        public uint TriangleCount;
+        public NativeReverbMaterial* Materials;
+        public uint MaterialCount;
+        public float RoomVolumeM3;
+        public float RoomSurfaceAreaM2;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct NativeReverbStats
+    {
+        public float CpuUsagePercent;
+        public uint ActiveRays;
+        public uint DegradedMode;
+        public uint ActiveMode;
+        public float EstimatedRt60Mid;
     }
 
     [LibraryImport(EngineLibraryName)]
@@ -374,6 +590,37 @@ public sealed unsafe partial class NativeEngineBridge : IAudioEnginePort
     [LibraryImport(EngineLibraryName)]
     [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
     private static partial int auralizer_engine_concert_seek(nint engine, ulong frameIndex);
+
+    [LibraryImport(EngineLibraryName)]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    private static partial uint auralizer_engine_get_reverb_plugin_count(nint engine);
+
+    [LibraryImport(EngineLibraryName)]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    private static partial int auralizer_engine_get_reverb_plugin_info(
+        nint engine, uint index, NativeReverbPluginInfo* outInfo);
+
+    [LibraryImport(EngineLibraryName, StringMarshalling = StringMarshalling.Utf8)]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    private static partial int auralizer_engine_select_reverb_plugin(
+        nint engine, string pluginId, uint mode);
+
+    [LibraryImport(EngineLibraryName)]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    private static partial int auralizer_engine_set_reverb_wet_mix(nint engine, float wetGain);
+
+    [LibraryImport(EngineLibraryName)]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    private static partial int auralizer_engine_set_room_geometry(
+        nint engine, NativeReverbGeometry* geometry);
+
+    [LibraryImport(EngineLibraryName)]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    private static partial int auralizer_engine_flush_reverb_simulation(nint engine);
+
+    [LibraryImport(EngineLibraryName)]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    private static partial int auralizer_engine_get_reverb_stats(nint engine, NativeReverbStats* outStats);
 
     [LibraryImport(EngineLibraryName)]
     [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]

@@ -1,5 +1,8 @@
 using Auralizer.Application.Ports;
+using Auralizer.Domain.Acoustics;
+using Auralizer.Domain.Entities;
 using Auralizer.Domain.ValueObjects;
+using Auralizer.Infrastructure.Assets;
 using Auralizer.Infrastructure.Audio;
 using Xunit;
 
@@ -75,27 +78,126 @@ public sealed class NativeEngineBridgeTests
     }
 
     [Fact]
-    public void RealLegacySofaLoadsAndRendersCleanlyWhenPresent()
+    public void ReverbPluginsDiscoverAndHotSwapWithRoomGeometry()
     {
-        string? sofaPath = FindLegacySofa();
-        if (sofaPath is null)
+        using NativeEngineBridge bridge = new();
+        bridge.Initialize(sampleRate: 48000, frameSize: 512);
+
+        IReadOnlyList<ReverbPluginDescriptor> plugins = bridge.GetReverbPlugins();
+        Assert.Contains(plugins, p => p.PluginId == "fdn_light");
+        Assert.Contains(plugins, p => p.PluginId == "steamaudio");
+
+        AcousticRoomGeometry geometry = CreateSyntheticHallGeometry(12f, 8f, 16f);
+        AcousticMaterial material = new(
+            Guid.NewGuid(),
+            1,
+            "Plaster",
+            AcousticSpectrum.Uniform(0.12f),
+            AcousticSpectrum.Uniform(0.20f));
+
+        bridge.SetRoomGeometry(geometry, [material]);
+        bridge.SetReverbWetMix(0.6f);
+
+        float[] burst = MakeSineWave(550f, 48000, 2048);
+        bridge.AddSourceFromPcm(1, burst, 48000, new Vector3D(0f, 1.5f, -3f));
+        bridge.ConcertPlay();
+
+        bridge.SelectReverbPlugin("steamaudio", ReverbMode.Hybrid);
+        bridge.FlushReverbSimulation();
+
+        float[] outHybrid = new float[4096 * 2];
+        bridge.RenderOffline(outHybrid, 4096);
+        (double hybL, double hybR) = ComputeLrRms(outHybrid);
+        Assert.True(hybL > 1e-4 && hybR > 1e-4);
+
+        ReverbStats steamStats = bridge.GetReverbStats();
+        Assert.Equal(ReverbMode.Hybrid, steamStats.ActiveMode);
+        Assert.False(steamStats.DegradedMode);
+
+        bridge.SelectReverbPlugin("fdn_light", ReverbMode.Parametric);
+        bridge.ConcertSeek(0);
+        bridge.ConcertPlay();
+
+        float[] outFdn = new float[4096 * 2];
+        bridge.RenderOffline(outFdn, 4096);
+        (double fdnL, double fdnR) = ComputeLrRms(outFdn);
+        Assert.True(fdnL > 1e-4 && fdnR > 1e-4);
+    }
+
+    [Fact]
+    public void RealLegacyMusikvereinAndSofaLoadIntoSteamAudioEmbreeWhenPresent()
+    {
+        string? legacyAssets = FindLegacyAssetsDir();
+        if (legacyAssets is null)
         {
             return;
         }
 
+        string sofaPath = Path.Combine(legacyAssets, "hrtf", "hrtfGardnerDiff.sofa");
+        string materialsPath = Path.Combine(legacyAssets, "soundstage", "materials.glb");
+        string roomPath = Path.Combine(legacyAssets, "soundstage", "rooms", "Musikverein.glb");
+
+        SharpGltfRoomGeometryLoader loader = new();
+        IReadOnlyList<AcousticMaterial> materials = loader.LoadMaterialCatalog(materialsPath);
+        AcousticRoomGeometry musikverein = loader.LoadRoomGeometry(roomPath);
+
         using NativeEngineBridge bridge = new();
         bridge.Initialize(sampleRate: 48000, frameSize: 512);
         bridge.LoadHrtfSofa(sofaPath);
+        bridge.SelectReverbPlugin("steamaudio", ReverbMode.Hybrid);
+        bridge.SetRoomGeometry(musikverein, materials);
+        bridge.FlushReverbSimulation();
 
-        float[] sine = MakeSineWave(880f, 48000, 4096);
-        bridge.AddSourceFromPcm(1, sine, 48000, new Vector3D(2f, 1.7f, -2f));
+        float[] sine = MakeSineWave(440f, 48000, 4096);
+        bridge.AddSourceFromPcm(1, sine, 48000, musikverein.Bounds.Center);
+        bridge.SetListenerTransform(new Transform3D(
+            musikverein.Bounds.Center + new Vector3D(0f, 0f, 4f),
+            Vector3D.ForwardDefault,
+            Vector3D.UnitY));
         bridge.ConcertPlay();
 
-        float[] outBuffer = new float[1024 * 2];
-        bridge.RenderOffline(outBuffer, 1024);
+        float[] outBuffer = new float[2048 * 2];
+        bridge.RenderOffline(outBuffer, 2048);
         (double rmsL, double rmsR) = ComputeLrRms(outBuffer);
 
         Assert.True(rmsL > 1e-4 && rmsR > 1e-4);
+    }
+
+    private static AcousticRoomGeometry CreateSyntheticHallGeometry(float width, float height, float depth)
+    {
+        float hx = width * 0.5f;
+        float hz = depth * 0.5f;
+        Vector3D[] vertices =
+        [
+            new(-hx, 0f, -hz),
+            new(hx, 0f, -hz),
+            new(hx, height, -hz),
+            new(-hx, height, -hz),
+            new(-hx, 0f, hz),
+            new(hx, 0f, hz),
+            new(hx, height, hz),
+            new(-hx, height, hz),
+        ];
+
+        int[] indices =
+        [
+            0, 2, 1, 0, 3, 2,
+            4, 5, 6, 4, 6, 7,
+            0, 1, 5, 0, 5, 4,
+            3, 7, 6, 3, 6, 2,
+            0, 4, 7, 0, 7, 3,
+            1, 2, 6, 1, 6, 5,
+        ];
+
+        float area = 2f * ((width * height) + (width * depth) + (height * depth));
+        AcousticSurfaceData surface = new(1, "hall", 1, Vector3D.UnitY, vertices, indices, area);
+        return new AcousticRoomGeometry(
+            1,
+            "Hall",
+            [surface],
+            new BoundingBox3D(new Vector3D(-hx, 0f, -hz), new Vector3D(hx, height, hz)),
+            area,
+            width * height * depth);
     }
 
     private static float[] MakeSineWave(float freqHz, int sampleRate, int frames)
@@ -128,13 +230,13 @@ public sealed class NativeEngineBridgeTests
         return (Math.Sqrt(sumL / frames), Math.Sqrt(sumR / frames));
     }
 
-    private static string? FindLegacySofa()
+    private static string? FindLegacyAssetsDir()
     {
         DirectoryInfo? dir = new(AppContext.BaseDirectory);
         while (dir is not null)
         {
-            string candidate = Path.Combine(dir.FullName, "auralisateur-legacy", "assets", "hrtf", "hrtfGardnerDiff.sofa");
-            if (File.Exists(candidate))
+            string candidate = Path.Combine(dir.FullName, "auralisateur-legacy", "assets");
+            if (Directory.Exists(candidate))
             {
                 return candidate;
             }

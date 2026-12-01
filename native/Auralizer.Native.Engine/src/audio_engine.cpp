@@ -101,9 +101,31 @@ int32_t AudioEngine::initialize(uint32_t sample_rate, uint32_t frame_size)
     right_scratch_.assign(frame_size_, 0.0f);
     mix_left_.assign(frame_size_, 0.0f);
     mix_right_.assign(frame_size_, 0.0f);
+    reverb_send_mono_.assign(frame_size_, 0.0f);
+    reverb_out_stereo_.assign(static_cast<std::size_t>(frame_size_) * 2u, 0.0f);
     pending_stereo_.assign(static_cast<std::size_t>(frame_size_) * 8u * 2u, 0.0f);
     pending_read_pos_ = 0;
     pending_write_pos_ = 0;
+    reverb_wet_gain_ = 0.0f;
+    has_explicit_wet_mix_ = false;
+    active_sofa_path_.clear();
+    cached_geometry_ = CachedRoomGeometry{};
+
+    plugin_manager_.discover_near_engine();
+    if (const auto* preferred = plugin_manager_.find_preferred(); preferred != nullptr)
+    {
+        const uint32_t defaultMode =
+            (preferred->capabilities.supported_modes_mask & AURALIZER_REVERB_MODE_BIT_HYBRID) != 0u
+                ? AURALIZER_REVERB_MODE_HYBRID
+                : AURALIZER_REVERB_MODE_PARAMETRIC;
+        ReverbBinding binding{};
+        if (create_reverb_binding(*preferred, defaultMode, binding) == 0)
+        {
+            active_reverb_ = binding;
+            control_reverb_ref_ = binding;
+            active_reverb_mode_ = defaultMode;
+        }
+    }
 
     const ma_backend backends[] = { ma_backend_wasapi, ma_backend_null };
     if (ma_context_init(backends, 2, nullptr, &ma_ctx_) == MA_SUCCESS)
@@ -125,7 +147,6 @@ void AudioEngine::shutdown()
 {
     stop_audio();
 
-    // Drain any pending commands so payloads aren't leaked.
     AudioCommand cmd{};
     while (command_queue_.try_pop(cmd))
     {
@@ -141,9 +162,21 @@ void AudioEngine::shutdown()
         {
             iplHRTFRelease(&cmd.new_hrtf);
         }
+        else if (cmd.type == CommandType::SwapReverb && cmd.new_reverb.handle != nullptr &&
+                 cmd.new_reverb.vtable != nullptr)
+        {
+            cmd.new_reverb.vtable->destroy(cmd.new_reverb.handle);
+        }
     }
 
     drain_retired();
+
+    if (active_reverb_.handle != nullptr && active_reverb_.vtable != nullptr)
+    {
+        active_reverb_.vtable->destroy(active_reverb_.handle);
+    }
+    active_reverb_ = ReverbBinding{};
+    control_reverb_ref_ = ReverbBinding{};
 
     for (auto& slot : voices_)
     {
@@ -183,6 +216,8 @@ void AudioEngine::shutdown()
         iplContextRelease(&ipl_context_);
         ipl_context_ = nullptr;
     }
+
+    plugin_manager_.unload_all();
 }
 
 uint32_t AudioEngine::get_device_count() const
@@ -278,7 +313,6 @@ int32_t AudioEngine::load_hrtf_sofa(const char* sofa_file_path_utf8)
             return -2;
         }
 
-        // Read file into memory via Win32 wide API so Unicode paths work cleanly with Steam Audio.
         HANDLE file = CreateFileW(
             widePath.c_str(),
             GENERIC_READ,
@@ -311,10 +345,12 @@ int32_t AudioEngine::load_hrtf_sofa(const char* sofa_file_path_utf8)
         hrtfSettings.type = IPL_HRTFTYPE_SOFA;
         hrtfSettings.sofaData = sofaBytes.data();
         hrtfSettings.sofaDataSize = static_cast<int>(sofaBytes.size());
+        active_sofa_path_ = sofa_file_path_utf8;
     }
     else
     {
         hrtfSettings.type = IPL_HRTFTYPE_DEFAULT;
+        active_sofa_path_.clear();
     }
 
     IPLHRTF newHrtf = nullptr;
@@ -328,6 +364,14 @@ int32_t AudioEngine::load_hrtf_sofa(const char* sofa_file_path_utf8)
         iplHRTFRelease(&control_hrtf_ref_);
     }
     control_hrtf_ref_ = iplHRTFRetain(newHrtf);
+
+    if (control_reverb_ref_.handle != nullptr && control_reverb_ref_.vtable != nullptr &&
+        control_reverb_ref_.vtable->set_hrtf_sofa != nullptr)
+    {
+        control_reverb_ref_.vtable->set_hrtf_sofa(
+            control_reverb_ref_.handle,
+            active_sofa_path_.empty() ? nullptr : active_sofa_path_.c_str());
+    }
 
     AudioCommand cmd{};
     cmd.type = CommandType::SwapHrtf;
@@ -346,6 +390,16 @@ int32_t AudioEngine::set_listener_transform(
     float fx, float fy, float fz,
     float ux, float uy, float uz)
 {
+    control_listener_pos_[0] = px;
+    control_listener_pos_[1] = py;
+    control_listener_pos_[2] = pz;
+    control_listener_ahead_[0] = fx;
+    control_listener_ahead_[1] = fy;
+    control_listener_ahead_[2] = fz;
+    control_listener_up_[0] = ux;
+    control_listener_up_[1] = uy;
+    control_listener_up_[2] = uz;
+
     AudioCommand cmd{};
     cmd.type = CommandType::SetListenerTransform;
     cmd.v0 = px;
@@ -597,6 +651,236 @@ int32_t AudioEngine::concert_seek(uint64_t frame_index)
     return enqueue_command(cmd);
 }
 
+uint32_t AudioEngine::get_reverb_plugin_count() const
+{
+    return static_cast<uint32_t>(plugin_manager_.count());
+}
+
+int32_t AudioEngine::get_reverb_plugin_info(uint32_t index, AuralizerReverbPluginInfo* out_info) const
+{
+    const auto* plugin = plugin_manager_.get(index);
+    if (out_info == nullptr || plugin == nullptr)
+    {
+        return -1;
+    }
+
+    out_info->index = index;
+    out_info->supports_gpu = plugin->capabilities.supports_gpu;
+    out_info->supports_raytracing = plugin->capabilities.supports_raytracing;
+    out_info->supports_ambisonics = plugin->capabilities.supports_ambisonics;
+    out_info->supported_modes_mask = plugin->capabilities.supported_modes_mask;
+
+    std::memset(out_info->plugin_id, 0, sizeof(out_info->plugin_id));
+    std::memset(out_info->plugin_name, 0, sizeof(out_info->plugin_name));
+    std::memset(out_info->plugin_version, 0, sizeof(out_info->plugin_version));
+
+    std::strncpy(out_info->plugin_id, plugin->id.c_str(), sizeof(out_info->plugin_id) - 1u);
+    std::strncpy(out_info->plugin_name, plugin->name.c_str(), sizeof(out_info->plugin_name) - 1u);
+    std::strncpy(out_info->plugin_version, plugin->version.c_str(), sizeof(out_info->plugin_version) - 1u);
+    return 0;
+}
+
+int32_t AudioEngine::create_reverb_binding(
+    const LoadedReverbPlugin& plugin,
+    uint32_t mode,
+    ReverbBinding& out_binding)
+{
+    if (plugin.vtable == nullptr)
+    {
+        return -1;
+    }
+
+    const uint32_t modeBit = 1u << mode;
+    uint32_t selectedMode = mode;
+    if ((plugin.capabilities.supported_modes_mask & modeBit) == 0u)
+    {
+        selectedMode = AURALIZER_REVERB_MODE_PARAMETRIC;
+    }
+
+    const AuralizerReverbConfig cfg{
+        sample_rate_,
+        frame_size_,
+        1u,
+        selectedMode
+    };
+
+    AuralizerReverbHandle handle = nullptr;
+    if (plugin.vtable->create(&cfg, &handle) != 0 || handle == nullptr)
+    {
+        return -2;
+    }
+
+    if (!active_sofa_path_.empty() && plugin.vtable->set_hrtf_sofa != nullptr)
+    {
+        plugin.vtable->set_hrtf_sofa(handle, active_sofa_path_.c_str());
+    }
+
+    if (plugin.vtable->update_listener != nullptr)
+    {
+        plugin.vtable->update_listener(
+            handle,
+            control_listener_pos_[0], control_listener_pos_[1], control_listener_pos_[2],
+            control_listener_ahead_[0], control_listener_ahead_[1], control_listener_ahead_[2],
+            control_listener_up_[0], control_listener_up_[1], control_listener_up_[2]);
+    }
+
+    if (cached_geometry_.valid && plugin.vtable->set_geometry != nullptr)
+    {
+        const AuralizerReverbGeometry geomView = build_cached_geometry_view();
+        plugin.vtable->set_geometry(handle, &geomView);
+    }
+
+    out_binding.vtable = plugin.vtable;
+    out_binding.handle = handle;
+    return 0;
+}
+
+AuralizerReverbGeometry AudioEngine::build_cached_geometry_view() const noexcept
+{
+    AuralizerReverbGeometry view{};
+    view.vertices_xyz = cached_geometry_.vertices_xyz.data();
+    view.vertex_count = static_cast<uint32_t>(cached_geometry_.vertices_xyz.size() / 3u);
+    view.triangle_indices = cached_geometry_.triangle_indices.data();
+    view.triangle_material_indices = cached_geometry_.triangle_material_indices.data();
+    view.triangle_count = static_cast<uint32_t>(cached_geometry_.triangle_indices.size() / 3u);
+    view.materials = cached_geometry_.materials.data();
+    view.material_count = static_cast<uint32_t>(cached_geometry_.materials.size());
+    view.room_volume_m3 = cached_geometry_.room_volume_m3;
+    view.room_surface_area_m2 = cached_geometry_.room_surface_area_m2;
+    return view;
+}
+
+int32_t AudioEngine::select_reverb_plugin(const char* plugin_id_utf8, uint32_t mode)
+{
+    if (plugin_id_utf8 == nullptr || plugin_id_utf8[0] == '\0')
+    {
+        return -1;
+    }
+
+    const auto* plugin = plugin_manager_.find_by_id(plugin_id_utf8);
+    if (plugin == nullptr)
+    {
+        return -2;
+    }
+
+    drain_retired();
+
+    ReverbBinding binding{};
+    const int32_t createStatus = create_reverb_binding(*plugin, mode, binding);
+    if (createStatus != 0)
+    {
+        return createStatus;
+    }
+
+    active_reverb_mode_ = mode;
+    control_reverb_ref_ = binding;
+
+    AudioCommand cmd{};
+    cmd.type = CommandType::SwapReverb;
+    cmd.new_reverb = binding;
+    if (enqueue_command(cmd) != 0)
+    {
+        binding.vtable->destroy(binding.handle);
+        return -3;
+    }
+
+    return 0;
+}
+
+int32_t AudioEngine::set_reverb_wet_mix(float wet_gain)
+{
+    has_explicit_wet_mix_ = true;
+    AudioCommand cmd{};
+    cmd.type = CommandType::SetReverbWetMix;
+    cmd.v0 = std::clamp(wet_gain, 0.0f, 2.0f);
+    return enqueue_command(cmd);
+}
+
+int32_t AudioEngine::set_room_geometry(const AuralizerReverbGeometry* geometry)
+{
+    if (geometry == nullptr || geometry->vertices_xyz == nullptr || geometry->vertex_count == 0u ||
+        geometry->triangle_indices == nullptr || geometry->triangle_count == 0u ||
+        geometry->materials == nullptr || geometry->material_count == 0u)
+    {
+        return -1;
+    }
+
+    cached_geometry_.vertices_xyz.assign(
+        geometry->vertices_xyz,
+        geometry->vertices_xyz + static_cast<std::size_t>(geometry->vertex_count) * 3u);
+    cached_geometry_.triangle_indices.assign(
+        geometry->triangle_indices,
+        geometry->triangle_indices + static_cast<std::size_t>(geometry->triangle_count) * 3u);
+    if (geometry->triangle_material_indices != nullptr)
+    {
+        cached_geometry_.triangle_material_indices.assign(
+            geometry->triangle_material_indices,
+            geometry->triangle_material_indices + geometry->triangle_count);
+    }
+    else
+    {
+        cached_geometry_.triangle_material_indices.assign(geometry->triangle_count, 0);
+    }
+    cached_geometry_.materials.assign(geometry->materials, geometry->materials + geometry->material_count);
+    cached_geometry_.room_volume_m3 = geometry->room_volume_m3;
+    cached_geometry_.room_surface_area_m2 = geometry->room_surface_area_m2;
+    cached_geometry_.valid = true;
+
+    if (!has_explicit_wet_mix_)
+    {
+        AudioCommand wetCmd{};
+        wetCmd.type = CommandType::SetReverbWetMix;
+        wetCmd.v0 = 0.35f;
+        enqueue_command(wetCmd);
+    }
+
+    if (control_reverb_ref_.handle != nullptr && control_reverb_ref_.vtable != nullptr &&
+        control_reverb_ref_.vtable->set_geometry != nullptr)
+    {
+        const AuralizerReverbGeometry view = build_cached_geometry_view();
+        return control_reverb_ref_.vtable->set_geometry(control_reverb_ref_.handle, &view);
+    }
+
+    return 0;
+}
+
+int32_t AudioEngine::flush_reverb_simulation()
+{
+    if (control_reverb_ref_.handle == nullptr || control_reverb_ref_.vtable == nullptr ||
+        control_reverb_ref_.vtable->flush_simulation == nullptr)
+    {
+        return 0;
+    }
+
+    const int32_t status = control_reverb_ref_.vtable->flush_simulation(control_reverb_ref_.handle);
+    if (control_reverb_ref_.vtable->get_stats != nullptr)
+    {
+        AuralizerReverbStats stats{};
+        control_reverb_ref_.vtable->get_stats(control_reverb_ref_.handle, &stats);
+        stat_reverb_cpu_.store(stats.cpu_usage_percent, std::memory_order_relaxed);
+        stat_reverb_rays_.store(stats.active_rays, std::memory_order_relaxed);
+        stat_reverb_degraded_.store(stats.degraded_mode, std::memory_order_relaxed);
+        stat_reverb_mode_.store(stats.active_mode, std::memory_order_relaxed);
+        stat_reverb_rt60_.store(stats.estimated_rt60_mid, std::memory_order_relaxed);
+    }
+    return status;
+}
+
+int32_t AudioEngine::get_reverb_stats(AuralizerReverbStats* out_stats) const
+{
+    if (out_stats == nullptr)
+    {
+        return -1;
+    }
+
+    out_stats->cpu_usage_percent = stat_reverb_cpu_.load(std::memory_order_relaxed);
+    out_stats->active_rays = stat_reverb_rays_.load(std::memory_order_relaxed);
+    out_stats->degraded_mode = stat_reverb_degraded_.load(std::memory_order_relaxed);
+    out_stats->active_mode = stat_reverb_mode_.load(std::memory_order_relaxed);
+    out_stats->estimated_rt60_mid = stat_reverb_rt60_.load(std::memory_order_relaxed);
+    return 0;
+}
+
 int32_t AudioEngine::render_offline(float* out_stereo_interleaved, uint32_t frame_count)
 {
     if (out_stereo_interleaved == nullptr || frame_count == 0u || ipl_context_ == nullptr)
@@ -649,6 +933,11 @@ void AudioEngine::drain_retired()
         else if (item.kind == RetireItem::Kind::Hrtf && item.hrtf != nullptr)
         {
             iplHRTFRelease(&item.hrtf);
+        }
+        else if (item.kind == RetireItem::Kind::Reverb &&
+                 item.reverb.handle != nullptr && item.reverb.vtable != nullptr)
+        {
+            item.reverb.vtable->destroy(item.reverb.handle);
         }
     }
 }
@@ -735,7 +1024,6 @@ void AudioEngine::process_commands()
                     break;
                 }
 
-                // Replace existing voice with the same id if present.
                 if (VoiceSlot* existing = find_voice_slot(cmd.source_id); existing != nullptr)
                 {
                     RetireItem retired{};
@@ -835,6 +1123,16 @@ void AudioEngine::process_commands()
                 listener_up_ = normalize_vec(
                     IPLVector3{ cmd.v6, cmd.v7, cmd.v8 },
                     IPLVector3{ 0.0f, 1.0f, 0.0f });
+
+                if (active_reverb_.handle != nullptr && active_reverb_.vtable != nullptr &&
+                    active_reverb_.vtable->update_listener != nullptr)
+                {
+                    active_reverb_.vtable->update_listener(
+                        active_reverb_.handle,
+                        listener_pos_.x, listener_pos_.y, listener_pos_.z,
+                        listener_ahead_.x, listener_ahead_.y, listener_ahead_.z,
+                        listener_up_.x, listener_up_.y, listener_up_.z);
+                }
                 break;
             }
             case CommandType::SwapHrtf:
@@ -847,6 +1145,23 @@ void AudioEngine::process_commands()
                     retire_queue_.try_push(retired);
                     active_hrtf_ = cmd.new_hrtf;
                 }
+                break;
+            }
+            case CommandType::SwapReverb:
+            {
+                if (cmd.new_reverb.handle != nullptr && cmd.new_reverb.vtable != nullptr)
+                {
+                    RetireItem retired{};
+                    retired.kind = RetireItem::Kind::Reverb;
+                    retired.reverb = active_reverb_;
+                    retire_queue_.try_push(retired);
+                    active_reverb_ = cmd.new_reverb;
+                }
+                break;
+            }
+            case CommandType::SetReverbWetMix:
+            {
+                reverb_wet_gain_ = cmd.v0;
                 break;
             }
             case CommandType::ConcertPlay:
@@ -891,6 +1206,11 @@ void AudioEngine::process_commands()
                         }
                     }
                 }
+                if (active_reverb_.handle != nullptr && active_reverb_.vtable != nullptr &&
+                    active_reverb_.vtable->reset != nullptr)
+                {
+                    active_reverb_.vtable->reset(active_reverb_.handle);
+                }
                 break;
             }
             case CommandType::ConcertSeek:
@@ -915,6 +1235,7 @@ void AudioEngine::render_internal_block()
 
     std::fill(mix_left_.begin(), mix_left_.end(), 0.0f);
     std::fill(mix_right_.begin(), mix_right_.end(), 0.0f);
+    std::fill(reverb_send_mono_.begin(), reverb_send_mono_.end(), 0.0f);
 
     bool anySolo = false;
     uint32_t activeCount = 0;
@@ -950,6 +1271,11 @@ void AudioEngine::render_internal_block()
 
     const float smoothingCoeff = 1.0f / static_cast<float>(std::min<uint32_t>(frame_size_, 128u));
 
+    double centroidX = 0.0;
+    double centroidY = 0.0;
+    double centroidZ = 0.0;
+    double centroidWeight = 0.0;
+
     for (auto& slot : voices_)
     {
         if (!slot.active || slot.payload == nullptr || slot.payload->binaural_effect == nullptr)
@@ -977,6 +1303,11 @@ void AudioEngine::render_internal_block()
         const float distAtten = 1.0f / std::max(1.0f, dist);
         const float desiredGain = slot.target_gain * distAtten;
 
+        centroidX += static_cast<double>(slot.px) * desiredGain;
+        centroidY += static_cast<double>(slot.py) * desiredGain;
+        centroidZ += static_cast<double>(slot.pz) * desiredGain;
+        centroidWeight += desiredGain;
+
         for (uint32_t i = 0; i < frame_size_; ++i)
         {
             float s = 0.0f;
@@ -991,7 +1322,9 @@ void AudioEngine::render_internal_block()
             }
 
             slot.smoothed_gain += (desiredGain - slot.smoothed_gain) * smoothingCoeff;
-            mono_scratch_[i] = s * slot.smoothed_gain;
+            const float attenuatedSample = s * slot.smoothed_gain;
+            mono_scratch_[i] = attenuatedSample;
+            reverb_send_mono_[i] += attenuatedSample;
         }
 
         const IPLVector3 relDir = iplCalculateRelativeDirection(
@@ -1014,6 +1347,43 @@ void AudioEngine::render_internal_block()
         {
             mix_left_[i] += left_scratch_[i];
             mix_right_[i] += right_scratch_[i];
+        }
+    }
+
+    if (active_reverb_.handle != nullptr && active_reverb_.vtable != nullptr && reverb_wet_gain_ > 1e-5f)
+    {
+        if (centroidWeight > 1e-6 && active_reverb_.vtable->update_source_centroid != nullptr)
+        {
+            active_reverb_.vtable->update_source_centroid(
+                active_reverb_.handle,
+                static_cast<float>(centroidX / centroidWeight),
+                static_cast<float>(centroidY / centroidWeight),
+                static_cast<float>(centroidZ / centroidWeight));
+        }
+
+        std::fill(reverb_out_stereo_.begin(), reverb_out_stereo_.end(), 0.0f);
+        if (active_reverb_.vtable->process_block(
+                active_reverb_.handle,
+                reverb_send_mono_.data(),
+                reverb_out_stereo_.data(),
+                frame_size_) == 0)
+        {
+            for (uint32_t i = 0; i < frame_size_; ++i)
+            {
+                mix_left_[i] += reverb_out_stereo_[i * 2u] * reverb_wet_gain_;
+                mix_right_[i] += reverb_out_stereo_[i * 2u + 1u] * reverb_wet_gain_;
+            }
+        }
+
+        if (active_reverb_.vtable->get_stats != nullptr)
+        {
+            AuralizerReverbStats rStats{};
+            active_reverb_.vtable->get_stats(active_reverb_.handle, &rStats);
+            stat_reverb_cpu_.store(rStats.cpu_usage_percent, std::memory_order_relaxed);
+            stat_reverb_rays_.store(rStats.active_rays, std::memory_order_relaxed);
+            stat_reverb_degraded_.store(rStats.degraded_mode, std::memory_order_relaxed);
+            stat_reverb_mode_.store(rStats.active_mode, std::memory_order_relaxed);
+            stat_reverb_rt60_.store(rStats.estimated_rt60_mid, std::memory_order_relaxed);
         }
     }
 

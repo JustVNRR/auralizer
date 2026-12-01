@@ -1,5 +1,4 @@
 #include "auralizer_engine_api.h"
-#include "auralizer/reverb_plugin_api.h"
 #include "audio_engine.h"
 
 #include <new>
@@ -224,6 +223,75 @@ int32_t auralizer_engine_concert_stop(AuralizerEngineHandle engine)
 int32_t auralizer_engine_concert_seek(AuralizerEngineHandle engine, uint64_t frame_index)
 {
     return engine != nullptr ? engine->impl.concert_seek(frame_index) : -1;
+}
+
+uint32_t auralizer_engine_get_reverb_plugin_count(AuralizerEngineHandle engine)
+{
+    return engine != nullptr ? engine->impl.get_reverb_plugin_count() : 0u;
+}
+
+int32_t auralizer_engine_get_reverb_plugin_info(
+    AuralizerEngineHandle engine,
+    uint32_t index,
+    AuralizerReverbPluginInfo* out_info)
+{
+    if (engine == nullptr)
+    {
+        return -1;
+    }
+    return engine->impl.get_reverb_plugin_info(index, out_info);
+}
+
+int32_t auralizer_engine_select_reverb_plugin(
+    AuralizerEngineHandle engine,
+    const char* plugin_id_utf8,
+    uint32_t mode)
+{
+    if (engine == nullptr)
+    {
+        return -1;
+    }
+    return engine->impl.select_reverb_plugin(plugin_id_utf8, mode);
+}
+
+int32_t auralizer_engine_set_reverb_wet_mix(AuralizerEngineHandle engine, float wet_gain)
+{
+    if (engine == nullptr)
+    {
+        return -1;
+    }
+    return engine->impl.set_reverb_wet_mix(wet_gain);
+}
+
+int32_t auralizer_engine_set_room_geometry(
+    AuralizerEngineHandle engine,
+    const AuralizerReverbGeometry* geometry)
+{
+    if (engine == nullptr)
+    {
+        return -1;
+    }
+    return engine->impl.set_room_geometry(geometry);
+}
+
+int32_t auralizer_engine_flush_reverb_simulation(AuralizerEngineHandle engine)
+{
+    if (engine == nullptr)
+    {
+        return -1;
+    }
+    return engine->impl.flush_reverb_simulation();
+}
+
+int32_t auralizer_engine_get_reverb_stats(
+    AuralizerEngineHandle engine,
+    AuralizerReverbStats* out_stats)
+{
+    if (engine == nullptr)
+    {
+        return -1;
+    }
+    return engine->impl.get_reverb_stats(out_stats);
 }
 
 int32_t auralizer_engine_render_offline(

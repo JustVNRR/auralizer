@@ -6,6 +6,22 @@ Le format repose sur [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), e
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-01 — Sprint 3 : Plugins de réverbération ABI C, Steam Audio Embree et FDN Light
+
+### Ajouté
+- **Contrat ABI C plugins (`reverb_plugin_api.h`)** : ajout de la géométrie acoustique 3D, matériaux 3 bandes, transformation auditeur, centroïde source, HRTF SOFA, modes (`Parametric`, `Hybrid`, `Convolution`) et télémétrie temps réel (`AuralizerReverbStats`).
+- **Chargeur dynamique de plugins (`ReverbPluginManager`)** : découverte automatique des `plugins/reverb/*.dll` au runtime, bascule à chaud via file SPSC avec fondu anti-clic et fallback automatique sans recompilation.
+- **Plugin `reverb_steamaudio.dll`** :
+  - Accélération **Intel Embree** (CPU multi-thread), `IPLScene` + `IPLStaticMesh`, `IPLSimulator` asynchrone sur thread dédié, **Ambisonics** (ordre 1) et décodage binaural sur l'HRTF active.
+  - Prise en charge des modes `Parametric`, `Hybrid` (recommandé temps réel) et `Convolution`.
+- **Plugin `reverb_fdn_light.dll`** :
+  - Réverbération autonome sans dépendance externe : calcul Sabine/Eyring des $RT_{60}$ par bande à partir des surfaces et matériaux + **FDN 8 canaux** avec matrice orthogonale de Householder et filtres d'absorption haute fréquence.
+- **Pont C# (`IAudioEnginePort` / `NativeEngineBridge`)** : exposition complète des plugins, injection directe de `AcousticRoomGeometry` et `AcousticMaterial`, sélection de mode à chaud et statistiques.
+
+### Tests
+- `Auralizer.Native.Tests` (9/9) : vérification physique Sabine/Eyring (`Hall` vs `Studio`), simulation Embree `Hybrid` avec déplacements rapides, et commutation à chaud entre `fdn_light` et `steamaudio` (`Parametric`/`Hybrid`/`Convolution`).
+- `Auralizer.Tests` (26/26) : interop complète des plugins et test réel de `Musikverein.glb` + `materials.glb` dans Steam Audio Embree.
+
 ## [0.3.0] - 2026-12-01 — Sprint 2 : Moteur audio C++20, binaural SOFA, WASAPI et horloge Concert
 
 ### Ajouté

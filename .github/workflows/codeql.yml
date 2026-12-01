@@ -59,6 +59,7 @@ jobs:
         run: |
           msbuild native/Auralizer.Native.Engine/Auralizer.Native.Engine.vcxproj /p:Configuration=Release /p:Platform=x64 /m
           msbuild native/Auralizer.Reverb.FdnLight/Auralizer.Reverb.FdnLight.vcxproj /p:Configuration=Release /p:Platform=x64 /m
+          msbuild native/Auralizer.Reverb.SteamAudio/Auralizer.Reverb.SteamAudio.vcxproj /p:Configuration=Release /p:Platform=x64 /m
           msbuild native/Auralizer.Native.Tests/Auralizer.Native.Tests.vcxproj /p:Configuration=Release /p:Platform=x64 /m
 
       - name: Build C# managed projects
