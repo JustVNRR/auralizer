@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <ProjectGuid>{B1B2C3D4-2003-4B00-9000-000000000003}</ProjectGuid>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <NativeArtifactsDir>$(RepoRoot)artifacts\native\$(Configuration)\x64\</NativeArtifactsDir>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Auralizer.Application\Auralizer.Application.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Include="$(NativeArtifactsDir)AuralizerEngine.dll"
+          Condition="Exists('$(NativeArtifactsDir)AuralizerEngine.dll')">
+      <Link>AuralizerEngine.dll</Link>
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
+    <None Include="$(NativeArtifactsDir)plugins\reverb\*.dll"
+          Condition="Exists('$(NativeArtifactsDir)plugins\reverb')">
+      <Link>plugins\reverb\%(Filename)%(Extension)</Link>
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
+  </ItemGroup>
+</Project>

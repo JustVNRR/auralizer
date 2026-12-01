@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <ProjectGuid>{B1B2C3D4-2002-4B00-9000-000000000002}</ProjectGuid>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Auralizer.Domain\Auralizer.Domain.csproj" />
+  </ItemGroup>
+</Project>

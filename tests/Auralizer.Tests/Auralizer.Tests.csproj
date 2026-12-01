@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <ProjectGuid>{B1B2C3D4-2005-4B00-9000-000000000005}</ProjectGuid>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="xunit" />
+    <PackageReference Include="xunit.runner.visualstudio">
+      <PrivateAssets>all</PrivateAssets>
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+    </PackageReference>
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Auralizer.Domain\Auralizer.Domain.csproj" />
+    <ProjectReference Include="..\..\src\Auralizer.Application\Auralizer.Application.csproj" />
+    <ProjectReference Include="..\..\src\Auralizer.Infrastructure\Auralizer.Infrastructure.csproj" />
+  </ItemGroup>
+</Project>

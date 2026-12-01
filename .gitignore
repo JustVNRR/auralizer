@@ -1,0 +1,54 @@
+# Legacy repository and root archives
+auralisateur-legacy/
+/*.zip
+
+# Build outputs and caches
+bin/
+obj/
+artifacts/
+out/
+build/
+x64/
+x86/
+Debug/
+Release/
+TestResults/
+*.db
+*.db-shm
+*.db-wal
+*.log
+*.tmp
+
+# Visual Studio / IDE
+.vs/
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+*.VC.db
+*.VC.VC.opendb
+*.aps
+*.ncb
+*.opendb
+*.sdf
+*.cachefile
+
+# Native compiler intermediates
+*.obj
+*.pdb
+*.ilk
+*.ipdb
+*.iobj
+*.tlog
+*.exp
+*.lib
+*.dll
+*.exe
+!assets/**/*.dll
+
+# CMake
+CMakeFiles/
+CMakeCache.txt
+cmake_install.cmake
+CTestTestfile.cmake
+Makefile

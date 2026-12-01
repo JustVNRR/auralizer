@@ -1,0 +1,44 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  build-and-test:
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 10 SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Setup MSBuild
+        uses: microsoft/setup-msbuild@v2
+
+      - name: Build Visual Studio solution (Release|x64)
+        run: msbuild Auralizer.sln /restore /p:Configuration=Release /p:Platform=x64 /m
+
+      - name: Run native C++ unit tests
+        shell: pwsh
+        run: |
+          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          $vsPath = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          $vstest = Join-Path $vsPath "Common7\IDE\CommonExtensions\Microsoft\TestWindow\vstest.console.exe"
+          if (-not (Test-Path $vstest)) { throw "vstest.console.exe not found at $vstest" }
+          & $vstest "artifacts\native\Release\x64\Auralizer.Native.Tests.dll" /Platform:x64
+
+      - name: Run managed C# unit tests
+        run: dotnet test tests/Auralizer.Tests/Auralizer.Tests.csproj -c Release -p:Platform=x64 --no-build --logger trx
+
+      - name: Verify reverb plugin CMake SDK
+        shell: pwsh
+        run: |
+          cmake -S native/reverb_api -B artifacts/cmake_check
+          Remove-Item -Recurse -Force artifacts/cmake_check

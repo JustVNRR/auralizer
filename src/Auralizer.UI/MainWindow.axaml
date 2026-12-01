@@ -1,0 +1,17 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="Auralizer.UI.MainWindow"
+        Title="Auralizer"
+        Width="960"
+        Height="600"
+        WindowStartupLocation="CenterScreen">
+  <Border Padding="32">
+    <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Spacing="12">
+      <TextBlock Text="Auralizer" FontSize="32" FontWeight="SemiBold" HorizontalAlignment="Center" />
+      <TextBlock x:Name="EngineStatusText"
+                 FontSize="14"
+                 Opacity="0.85"
+                 HorizontalAlignment="Center" />
+    </StackPanel>
+  </Border>
+</Window>
