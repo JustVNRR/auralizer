@@ -36,8 +36,8 @@
   </ImportGroup>
   <PropertyGroup>
     <TargetName>reverb_steamaudio</TargetName>
-    <OutDir>$(RepoRoot)artifacts\native\$(Configuration)\$(Platform)\plugins\reverb\</OutDir>
-    <IntDir>$(RepoRoot)artifacts\obj\$(ProjectName)\$(Configuration)\$(Platform)\</IntDir>
+    <OutDir>$(RepoRoot)bin\$(Platform)\native\$(Configuration)\plugins\reverb\</OutDir>
+    <IntDir>$(RepoRoot)bin\obj\$(ProjectName)\$(Configuration)\$(Platform)\</IntDir>
   </PropertyGroup>
   <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">
     <ClCompile>

@@ -46,21 +46,40 @@ public sealed class VisualMeshLoaderAndProceduralTests : IDisposable
     [Fact]
     public void SharpGltfVisualMeshLoaderParsesRealLegacyRoomWhenPresent()
     {
-        string candidate = Path.GetFullPath(Path.Combine(
-            AppContext.BaseDirectory,
-            "..", "..", "..", "..", "..",
-            "auralisateur-legacy", "assets", "soundstage", "rooms", "Studio.glb"));
-
-        if (!File.Exists(candidate))
+        string? studioPath = FindLegacyStudioGlb();
+        if (studioPath is null)
         {
             return;
         }
 
         SharpGltfVisualMeshLoader loader = new();
-        VisualMeshData studio = loader.LoadMesh(candidate);
+        VisualMeshData studio = loader.LoadMesh(studioPath);
         Assert.NotEmpty(studio.SubMeshes);
         Assert.True(studio.TotalTriangleCount >= 38);
         Assert.True(studio.Bounds.BoxVolume > 10f);
+    }
+
+    private static string? FindLegacyStudioGlb()
+    {
+        DirectoryInfo? dir = new(AppContext.BaseDirectory);
+        while (dir is not null)
+        {
+            string candidate = Path.Combine(
+                dir.FullName,
+                "auralisateur-legacy",
+                "assets",
+                "soundstage",
+                "rooms",
+                "Studio.glb");
+            if (File.Exists(candidate))
+            {
+                return candidate;
+            }
+
+            dir = dir.Parent;
+        }
+
+        return null;
     }
 
     [Fact]

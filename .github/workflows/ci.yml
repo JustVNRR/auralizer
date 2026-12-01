@@ -42,7 +42,7 @@ jobs:
           $vsPath = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
           $vstest = Join-Path $vsPath "Common7\IDE\CommonExtensions\Microsoft\TestWindow\vstest.console.exe"
           if (-not (Test-Path $vstest)) { throw "vstest.console.exe not found at $vstest" }
-          & $vstest "artifacts\native\Release\x64\Auralizer.Native.Tests.dll" /Platform:x64
+          & $vstest "bin\x64\native\Release\Auralizer.Native.Tests.dll" /Platform:x64
 
       - name: Run managed C# unit tests
         run: dotnet test tests/Auralizer.Tests/Auralizer.Tests.csproj -c Release -p:Platform=x64 --no-build --logger trx
@@ -50,5 +50,5 @@ jobs:
       - name: Verify reverb plugin CMake SDK
         shell: pwsh
         run: |
-          cmake -S native/reverb_api -B artifacts/cmake_check
-          Remove-Item -Recurse -Force artifacts/cmake_check
+          cmake -S native/reverb_api -B bin/cmake_check
+          Remove-Item -Recurse -Force bin/cmake_check

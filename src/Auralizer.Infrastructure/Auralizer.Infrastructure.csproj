@@ -2,7 +2,7 @@
   <PropertyGroup>
     <ProjectGuid>{B1B2C3D4-2003-4B00-9000-000000000003}</ProjectGuid>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
-    <NativeArtifactsDir>$(RepoRoot)artifacts\native\$(Configuration)\x64\</NativeArtifactsDir>
+    <NativeArtifactsDir>$(RepoRoot)bin\x64\native\$(Configuration)\</NativeArtifactsDir>
   </PropertyGroup>
 
   <ItemGroup>

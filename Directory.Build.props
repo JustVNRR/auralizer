@@ -11,6 +11,9 @@
     <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
     <Deterministic>true</Deterministic>
     <RepoRoot>$(MSBuildThisFileDirectory)</RepoRoot>
+    <UseArtifactsOutput>true</UseArtifactsOutput>
+    <ArtifactsPath>$(MSBuildThisFileDirectory)bin</ArtifactsPath>
+    <ArtifactsBinOutputName>x64</ArtifactsBinOutputName>
   </PropertyGroup>
 
   <PropertyGroup Condition="'$(MSBuildProjectExtension)' == '.vcxproj'">

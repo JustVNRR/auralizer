@@ -36,8 +36,8 @@
   </ImportGroup>
   <PropertyGroup>
     <TargetName>AuralizerEngine</TargetName>
-    <OutDir>$(RepoRoot)artifacts\native\$(Configuration)\$(Platform)\</OutDir>
-    <IntDir>$(RepoRoot)artifacts\obj\$(ProjectName)\$(Configuration)\$(Platform)\</IntDir>
+    <OutDir>$(RepoRoot)bin\$(Platform)\native\$(Configuration)\</OutDir>
+    <IntDir>$(RepoRoot)bin\obj\$(ProjectName)\$(Configuration)\$(Platform)\</IntDir>
   </PropertyGroup>
   <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">
     <ClCompile>
