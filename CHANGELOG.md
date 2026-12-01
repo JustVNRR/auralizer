@@ -6,6 +6,24 @@ Le format repose sur [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), e
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-02 — Sprint 5 : Viewport 3D Silk.NET OpenGL, navigation temps réel et ray picking
+
+### Ajouté
+- **Chargement visuel 3D glTF (`IVisualMeshLoader` / `SharpGltfVisualMeshLoader`)** :
+  - Extraction des sous-maillages GPU (sommets entrelacés position/normale/couleur), calcul des normales par face en l'absence d'accesseur `NORMAL`, résolution des couleurs catalogue `material_id` / PBR et normalisation optionnelle à `0.9 m` des modèles `.glb` d'instruments.
+- **Renderer Silk.NET OpenGL (`2.23.0`) & Contrôle Avalonia (`OpenGlSceneRenderer`, `SceneViewportControl`)** :
+  - Shaders adaptatifs GLSL (`#version 300 es` pour ANGLE Windows / `#version 330 core` pour OpenGL desktop) avec éclairage hémisphérique + Blinn-Phong, mode murs translucides en vue Orbite, grille métrique 1 m / 5 m et repère XYZ.
+  - Kit procédural (`ProceduralMeshFactory`) d'archétypes d'instruments (`Strings`, `Brass`, `Woodwind`, `Percussion`, `Voice`, `Generic`) et avatar binaural d'auditeur, en plus des `.glb` personnalisés.
+- **Navigation temps réel & Manipulation de sources (`CameraController`, `CoordinateSystemConverter`, `RayPicking`)** :
+  - Modes caméra **1re personne** (`WASD`/`ZQSD`, `Espace`/`Ctrl`, `Shift`, rotation clic droit, hauteur à la molette) et **Orbite** (rotation, pan clic milieu, zoom), synchronisés en direct vers `IAudioEnginePort.SetListenerTransform`.
+  - *Ray picking* à la souris pour sélectionner une source, la déplacer sur le plan du sol ou le long d'un axe du gizmo `(X, Y, Z)` avec mise à jour immédiate de la spatialisation.
+- **Vue `Scène 3D interactive` (`Scene3DView` / `Scene3DViewModel` / `SceneSourceItemViewModel`)** :
+  - Placement direct de sources depuis le catalogue filtrable, inspecteur X/Y/Z/Gain/Lecture/Muet/Solo/Boucle, barre Concert (`Play`, `Pause`, `Stop`) et connexion automatique à la salle active (`MainWindowViewModel` / `AppRuntimeHost`).
+
+### Tests
+- `Auralizer.Native.Tests` (9/9) : non-régression complète du moteur C++20 et des plugins de réverbération.
+- `Auralizer.Tests` (38/38) : ajout des tests mathématiques 3D et *ray picking* (`Scene3DMathTests`), chargeur glTF visuel et usine procédurale (`VisualMeshLoaderAndProceduralTests`), interactions scène (`Scene3DViewModelTests`), et navigation headless vers la vue 3D (`MainWindowHeadlessTests`).
+
 ## [0.5.0] - 2026-12-02 — Sprint 4 : Interface Avalonia MVVM, écrans CRUD et panneau Audio/Réverbération
 
 ### Ajouté

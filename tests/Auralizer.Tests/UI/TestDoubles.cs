@@ -26,6 +26,20 @@ internal sealed class FakeAudioEnginePort : IAudioEnginePort
 
     public uint LastRemovedSourceId { get; private set; }
 
+    public Transform3D? LastListenerTransform { get; private set; }
+
+    public Dictionary<uint, Vector3D> SourcePositions { get; } = [];
+
+    public Dictionary<uint, float> SourceGainsDb { get; } = [];
+
+    public Dictionary<uint, (bool IsPlaying, bool IsMuted, bool IsSolo, bool LoopPlayback)> SourcePlaybacks { get; } = [];
+
+    public int ConcertPlayCount { get; private set; }
+
+    public int ConcertPauseCount { get; private set; }
+
+    public int ConcertStopCount { get; private set; }
+
     public ReverbStats NextReverbStats { get; set; } =
         new(12.5f, 2048u, false, ReverbMode.Hybrid, 1.45f);
 
@@ -63,11 +77,13 @@ internal sealed class FakeAudioEnginePort : IAudioEnginePort
 
     public void SetListenerTransform(Transform3D transform)
     {
+        LastListenerTransform = transform;
     }
 
     public void AddSourceFromWav(uint sourceId, string wavFilePath, Vector3D position)
     {
         LastPlayedSourceId = sourceId;
+        SourcePositions[sourceId] = position;
     }
 
     public void AddSourceFromPcm(
@@ -77,33 +93,37 @@ internal sealed class FakeAudioEnginePort : IAudioEnginePort
         Vector3D position)
     {
         LastPlayedSourceId = sourceId;
+        SourcePositions[sourceId] = position;
     }
 
-    public void RemoveSource(uint sourceId) => LastRemovedSourceId = sourceId;
+    public void RemoveSource(uint sourceId)
+    {
+        LastRemovedSourceId = sourceId;
+        SourcePositions.Remove(sourceId);
+        SourceGainsDb.Remove(sourceId);
+        SourcePlaybacks.Remove(sourceId);
+    }
 
     public void SetSourcePosition(uint sourceId, Vector3D position)
     {
+        SourcePositions[sourceId] = position;
     }
 
     public void SetSourceGainDb(uint sourceId, float gainDb)
     {
+        SourceGainsDb[sourceId] = gainDb;
     }
 
     public void SetSourcePlayback(uint sourceId, bool isPlaying, bool isMuted, bool isSolo, bool loopPlayback)
     {
+        SourcePlaybacks[sourceId] = (isPlaying, isMuted, isSolo, loopPlayback);
     }
 
-    public void ConcertPlay()
-    {
-    }
+    public void ConcertPlay() => ConcertPlayCount++;
 
-    public void ConcertPause()
-    {
-    }
+    public void ConcertPause() => ConcertPauseCount++;
 
-    public void ConcertStop()
-    {
-    }
+    public void ConcertStop() => ConcertStopCount++;
 
     public void ConcertSeek(ulong frameIndex)
     {

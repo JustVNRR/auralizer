@@ -17,6 +17,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase
         RoomsViewModel rooms,
         SourcesViewModel sources,
         AudioSettingsViewModel audioSettings,
+        Scene3DViewModel scene3D,
         IAudioEnginePort audioEngine,
         IDataSeeder seeder,
         SeedOptions seedOptions)
@@ -25,6 +26,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase
         Rooms = rooms ?? throw new ArgumentNullException(nameof(rooms));
         Sources = sources ?? throw new ArgumentNullException(nameof(sources));
         AudioSettings = audioSettings ?? throw new ArgumentNullException(nameof(audioSettings));
+        Scene3D = scene3D ?? throw new ArgumentNullException(nameof(scene3D));
         _audioEngine = audioEngine ?? throw new ArgumentNullException(nameof(audioEngine));
         _seeder = seeder ?? throw new ArgumentNullException(nameof(seeder));
         _seedOptions = seedOptions ?? throw new ArgumentNullException(nameof(seedOptions));
@@ -32,7 +34,10 @@ public sealed partial class MainWindowViewModel : ViewModelBase
         Users.ActiveUserChanged += user =>
             ActiveUserSummary = $"HRTF : {user.HrtfDisplayName ?? user.Name}";
         Rooms.ActiveRoomChanged += room =>
+        {
             ActiveRoomSummary = $"Salle : {room.Name}";
+            _ = Scene3D.LoadRoomVisualAsync(room);
+        };
 
         CurrentSectionViewModel = Users;
         EngineSummary = string.Format(
@@ -50,6 +55,8 @@ public sealed partial class MainWindowViewModel : ViewModelBase
     public SourcesViewModel Sources { get; }
 
     public AudioSettingsViewModel AudioSettings { get; }
+
+    public Scene3DViewModel Scene3D { get; }
 
     [ObservableProperty]
     public partial int SelectedSectionIndex { get; set; }
@@ -80,8 +87,14 @@ public sealed partial class MainWindowViewModel : ViewModelBase
             1 => Rooms,
             2 => Sources,
             3 => AudioSettings,
+            4 => Scene3D,
             _ => Users,
         };
+
+        if (value == 4)
+        {
+            _ = Scene3D.LoadCatalogAsync();
+        }
     }
 
     [RelayCommand]
@@ -123,6 +136,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase
             await Users.LoadAsync().ConfigureAwait(true);
             await Rooms.LoadAsync().ConfigureAwait(true);
             await Sources.LoadAsync().ConfigureAwait(true);
+            await Scene3D.LoadCatalogAsync().ConfigureAwait(true);
             AudioSettings.RefreshHardware();
 
             if (Users.ActiveUser is not null)

@@ -45,6 +45,7 @@ public sealed class AppRuntimeHost : IDisposable
         services.AddSingleton<IAudioSourceRepository, SqliteAudioSourceRepository>();
 
         services.AddSingleton<IRoomGeometryLoader, SharpGltfRoomGeometryLoader>();
+        services.AddSingleton<IVisualMeshLoader, SharpGltfVisualMeshLoader>();
         services.AddSingleton<ISofaValidator, SofaFileValidator>();
         services.AddSingleton<IWavMetadataReader, WavMetadataReader>();
         services.AddSingleton<IDataSeeder, LegacyAndPhenicxSeeder>();
@@ -66,11 +67,13 @@ public sealed class AppRuntimeHost : IDisposable
         services.AddSingleton<RoomsViewModel>();
         services.AddSingleton<SourcesViewModel>();
         services.AddSingleton<AudioSettingsViewModel>();
+        services.AddSingleton<Scene3DViewModel>();
         services.AddSingleton(sp => new MainWindowViewModel(
             sp.GetRequiredService<UsersViewModel>(),
             sp.GetRequiredService<RoomsViewModel>(),
             sp.GetRequiredService<SourcesViewModel>(),
             sp.GetRequiredService<AudioSettingsViewModel>(),
+            sp.GetRequiredService<Scene3DViewModel>(),
             sp.GetRequiredService<IAudioEnginePort>(),
             sp.GetRequiredService<IDataSeeder>(),
             new SeedOptions(dataRoot, legacyAssets, catalogPath)));

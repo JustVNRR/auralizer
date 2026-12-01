@@ -1,0 +1,162 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Auralizer.UI.ViewModels"
+             xmlns:entities="using:Auralizer.Domain.Entities"
+             xmlns:controls="using:Auralizer.UI.Controls"
+             x:Class="Auralizer.UI.Views.Scene3DView"
+             x:DataType="vm:Scene3DViewModel">
+  <Grid RowDefinitions="Auto,12,*">
+    <!-- Barre d'outils caméra & transport Concert -->
+    <Border Grid.Row="0" CornerRadius="8" Padding="10,8"
+            BorderThickness="1" BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}">
+      <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
+        <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+          <Button Content="1re personne"
+                  Command="{Binding SetFirstPersonModeCommand}"
+                  Classes.accent="{Binding IsFirstPersonMode}" />
+          <Button Content="Orbite"
+                  Command="{Binding SetOrbitModeCommand}"
+                  Classes.accent="{Binding IsOrbitMode}" />
+          <Button Content="Recentrer" Command="{Binding ResetCameraCommand}" />
+          <ToggleButton Content="Grille" IsChecked="{Binding ShowGrid}" />
+          <ToggleButton Content="Murs translucides" IsChecked="{Binding RoomTranslucent}" />
+        </StackPanel>
+
+        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="12"
+                    HorizontalAlignment="Center" VerticalAlignment="Center">
+          <TextBlock FontSize="12" Opacity="0.85">
+            <Run Text="Auditeur : (" />
+            <Run Text="{Binding ListenerX, StringFormat={}{0:F2}}" />
+            <Run Text=", " />
+            <Run Text="{Binding ListenerY, StringFormat={}{0:F2}}" />
+            <Run Text=", " />
+            <Run Text="{Binding ListenerZ, StringFormat={}{0:F2}}" />
+            <Run Text=") m · Yaw " />
+            <Run Text="{Binding ListenerYawDeg, StringFormat={}{0:F0}}" />
+            <Run Text="°" />
+          </TextBlock>
+        </StackPanel>
+
+        <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+          <Button Content="▶ Concert" Command="{Binding ConcertPlayAllCommand}" Classes="accent" />
+          <Button Content="⏸ Pause" Command="{Binding ConcertPauseAllCommand}" />
+          <Button Content="⏹ Stop" Command="{Binding ConcertStopAllCommand}" />
+        </StackPanel>
+      </Grid>
+    </Border>
+
+    <!-- Zone principale : Viewport 3D + Inspecteur latéral -->
+    <Grid Grid.Row="2" ColumnDefinitions="*,14,330">
+      <!-- Viewport Silk.NET OpenGL -->
+      <Border Grid.Column="0" CornerRadius="8" ClipToBounds="True"
+              BorderThickness="1" BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}">
+        <Grid>
+          <controls:SceneViewportControl SceneViewModel="{Binding}" />
+
+          <Border VerticalAlignment="Top" HorizontalAlignment="Left" Margin="10"
+                  Padding="10,6" CornerRadius="6" Background="#B812161E"
+                  IsHitTestVisible="False">
+            <StackPanel Spacing="2">
+              <TextBlock Text="{Binding RoomHudLabel}" FontSize="12" FontWeight="SemiBold" Foreground="White" />
+              <TextBlock Text="ZQSD/WASD : déplacer · Espace/Ctrl : hauteur · Clic droit : regarder · Clic gauche : sélectionner / déplacer"
+                         FontSize="11" Foreground="#CBD5E1" />
+            </StackPanel>
+          </Border>
+        </Grid>
+      </Border>
+
+      <!-- Inspecteur catalogue & sources placées -->
+      <Border Grid.Column="2" CornerRadius="8" Padding="12"
+              BorderThickness="1" BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}">
+        <Grid RowDefinitions="Auto,8,175,12,Auto,8,*,12,Auto">
+          <StackPanel Grid.Row="0" Spacing="6">
+            <TextBlock Text="Ajouter une source anéchoïque" FontWeight="SemiBold" />
+            <Grid ColumnDefinitions="*,8,Auto">
+              <TextBox Text="{Binding CatalogSearchQuery}" PlaceholderText="Filtrer catalogue..." />
+              <Button Grid.Column="2" Content="+ Placer"
+                      Command="{Binding AddSelectedCatalogSourceCommand}"
+                      Classes="accent" />
+            </Grid>
+          </StackPanel>
+
+          <ListBox Grid.Row="2" ItemsSource="{Binding CatalogSources}" SelectedItem="{Binding SelectedCatalogSource}">
+            <ListBox.ItemTemplate>
+              <DataTemplate x:DataType="entities:AudioSource">
+                <StackPanel Spacing="1" Margin="2">
+                  <TextBlock Text="{Binding Name}" FontWeight="SemiBold" FontSize="12" TextTrimming="CharacterEllipsis" />
+                  <TextBlock Text="{Binding Category}" FontSize="11" Opacity="0.7" />
+                </StackPanel>
+              </DataTemplate>
+            </ListBox.ItemTemplate>
+          </ListBox>
+
+          <Grid Grid.Row="4" ColumnDefinitions="*,Auto">
+            <TextBlock Text="Sources en scène" FontWeight="SemiBold" VerticalAlignment="Center" />
+            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+              <TextBlock Opacity="0.7" FontSize="12" VerticalAlignment="Center"
+                         Text="{Binding PlacedSources.Count, StringFormat={}{0} active(s)}" />
+              <Button Content="Retirer" Padding="8,3" FontSize="11"
+                      Command="{Binding RemoveSelectedSourceCommand}" />
+            </StackPanel>
+          </Grid>
+
+          <ListBox Grid.Row="6" ItemsSource="{Binding PlacedSources}" SelectedItem="{Binding SelectedPlacedSource}">
+            <ListBox.ItemTemplate>
+              <DataTemplate x:DataType="vm:SceneSourceItemViewModel">
+                <Grid ColumnDefinitions="*,Auto" Margin="2">
+                  <StackPanel Spacing="1">
+                    <TextBlock Text="{Binding Label}" FontWeight="SemiBold" FontSize="12" TextTrimming="CharacterEllipsis" />
+                    <TextBlock FontSize="11" Opacity="0.7">
+                      <Run Text="{Binding StateBadge}" />
+                      <Run Text=" · (" />
+                      <Run Text="{Binding PosX, StringFormat={}{0:F1}}" />
+                      <Run Text=", " />
+                      <Run Text="{Binding PosY, StringFormat={}{0:F1}}" />
+                      <Run Text=", " />
+                      <Run Text="{Binding PosZ, StringFormat={}{0:F1}}" />
+                      <Run Text=")" />
+                    </TextBlock>
+                  </StackPanel>
+                </Grid>
+              </DataTemplate>
+            </ListBox.ItemTemplate>
+          </ListBox>
+
+          <!-- Inspecteur source sélectionnée -->
+          <Border Grid.Row="8" Padding="10" CornerRadius="6"
+                  BorderThickness="1" BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}"
+                  IsVisible="{Binding SelectedPlacedSource, Converter={x:Static ObjectConverters.IsNotNull}}">
+            <StackPanel Spacing="8" DataContext="{Binding SelectedPlacedSource}"
+                        x:DataType="vm:SceneSourceItemViewModel">
+              <TextBlock Text="{Binding Label}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+
+              <Grid ColumnDefinitions="*,6,*,6,*" RowDefinitions="Auto,Auto" RowSpacing="2">
+                <TextBlock Text="X (m)" FontSize="11" Opacity="0.7" />
+                <TextBlock Grid.Column="2" Text="Y (m)" FontSize="11" Opacity="0.7" />
+                <TextBlock Grid.Column="4" Text="Z (m)" FontSize="11" Opacity="0.7" />
+                <TextBox Grid.Row="1" Grid.Column="0" Text="{Binding PosX}" />
+                <TextBox Grid.Row="1" Grid.Column="2" Text="{Binding PosY}" />
+                <TextBox Grid.Row="1" Grid.Column="4" Text="{Binding PosZ}" />
+              </Grid>
+
+              <StackPanel Spacing="2">
+                <Grid ColumnDefinitions="*,Auto">
+                  <TextBlock Text="Gain" FontSize="11" Opacity="0.7" />
+                  <TextBlock Grid.Column="1" FontSize="11" Text="{Binding GainDb, StringFormat={}{0:F1} dB}" />
+                </Grid>
+                <Slider Minimum="-48" Maximum="12" Value="{Binding GainDb}" />
+              </StackPanel>
+
+              <StackPanel Orientation="Horizontal" Spacing="6">
+                <ToggleButton Content="Lecture" IsChecked="{Binding IsPlaying}" />
+                <ToggleButton Content="Muet" IsChecked="{Binding IsMuted}" />
+                <ToggleButton Content="Solo" IsChecked="{Binding IsSolo}" />
+                <ToggleButton Content="Boucle" IsChecked="{Binding LoopPlayback}" />
+              </StackPanel>
+            </StackPanel>
+          </Border>
+        </Grid>
+      </Border>
+    </Grid>
+  </Grid>
+</UserControl>

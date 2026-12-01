@@ -45,6 +45,9 @@ public sealed class MainWindowHeadlessTests : IDisposable
         using FakeAudioEnginePort engine = new();
         FakeFilePickerService picker = new();
         SharpGltfRoomGeometryLoader gltfLoader = new();
+        SharpGltfVisualMeshLoader visualLoader = new();
+        SqliteAcousticMaterialRepository materialRepo = new(db);
+        AudioSourceService sourceService = new(new SqliteAudioSourceRepository(db), new WavMetadataReader());
 
         UsersViewModel usersVm = new(
             new UserProfileService(new SqliteUserProfileRepository(db), new SofaFileValidator()),
@@ -52,15 +55,16 @@ public sealed class MainWindowHeadlessTests : IDisposable
             picker);
         RoomsViewModel roomsVm = new(
             new RoomService(new SqliteRoomRepository(db), gltfLoader),
-            new SqliteAcousticMaterialRepository(db),
+            materialRepo,
             gltfLoader,
             engine,
             picker);
         SourcesViewModel sourcesVm = new(
-            new AudioSourceService(new SqliteAudioSourceRepository(db), new WavMetadataReader()),
+            sourceService,
             engine,
             picker);
         AudioSettingsViewModel audioVm = new(engine);
+        Scene3DViewModel sceneVm = new(engine, visualLoader, materialRepo, sourceService);
 
         StubSeeder seeder = new();
         MainWindowViewModel mainVm = new(
@@ -68,6 +72,7 @@ public sealed class MainWindowHeadlessTests : IDisposable
             roomsVm,
             sourcesVm,
             audioVm,
+            sceneVm,
             engine,
             seeder,
             new SeedOptions(_tempDir));
@@ -90,6 +95,9 @@ public sealed class MainWindowHeadlessTests : IDisposable
 
         mainVm.SelectSection(3);
         Assert.Same(audioVm, mainVm.CurrentSectionViewModel);
+
+        mainVm.SelectSection(4);
+        Assert.Same(sceneVm, mainVm.CurrentSectionViewModel);
 
         mainVm.ToggleTheme();
         Assert.False(mainVm.IsDarkTheme);

@@ -23,6 +23,9 @@
     <DataTemplate DataType="vm:AudioSettingsViewModel">
       <views:AudioSettingsView />
     </DataTemplate>
+    <DataTemplate DataType="vm:Scene3DViewModel">
+      <views:Scene3DView />
+    </DataTemplate>
   </Window.DataTemplates>
 
   <Grid RowDefinitions="*,Auto">
@@ -41,6 +44,7 @@
             <ListBoxItem Content="Salles d'écoute" Padding="10,8" />
             <ListBoxItem Content="Sources anéchoïques" Padding="10,8" />
             <ListBoxItem Content="Audio &amp; Réverbération" Padding="10,8" />
+            <ListBoxItem Content="Scène 3D interactive" Padding="10,8" />
           </ListBox>
 
           <StackPanel Grid.Row="2" Spacing="8">

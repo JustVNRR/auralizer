@@ -1,0 +1,547 @@
+using System.Diagnostics;
+using System.Numerics;
+using Auralizer.Application.Ports;
+using Auralizer.Domain.ValueObjects;
+using Auralizer.UI.Rendering;
+using Auralizer.UI.ViewModels;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Input;
+using Avalonia.OpenGL;
+using Avalonia.OpenGL.Controls;
+using Avalonia.Threading;
+using DomainVector3D = Auralizer.Domain.ValueObjects.Vector3D;
+
+namespace Auralizer.UI.Controls;
+
+public sealed class SceneViewportControl : OpenGlControlBase, IDisposable
+{
+    public static readonly StyledProperty<Scene3DViewModel?> SceneViewModelProperty =
+        AvaloniaProperty.Register<SceneViewportControl, Scene3DViewModel?>(nameof(SceneViewModel));
+
+    private enum ActiveDragMode
+    {
+        None = 0,
+        RotateCamera = 1,
+        PanOrbit = 2,
+        DragFloorPlane = 3,
+        DragGizmoAxis = 4,
+    }
+
+    private readonly OpenGlSceneRenderer _renderer = new();
+    private readonly HashSet<Key> _pressedKeys = [];
+    private readonly Stopwatch _frameClock = Stopwatch.StartNew();
+
+    private DispatcherTimer? _moveTimer;
+    private TimeSpan _lastTickTime;
+    private Scene3DViewModel? _subscribedVm;
+
+    private ActiveDragMode _dragMode;
+    private Point _lastPointerPos;
+    private Guid _dragSourceId;
+    private Vector3 _dragStartSourcePos;
+    private Vector3 _dragPlaneOffset;
+    private GizmoAxis _dragAxis;
+    private float _dragStartAxisCoord;
+    private bool _glReady;
+
+    public SceneViewportControl()
+    {
+        Focusable = true;
+        ClipToBounds = true;
+    }
+
+    public void Dispose()
+    {
+        _moveTimer?.Stop();
+        _renderer.Dispose();
+    }
+
+    public Scene3DViewModel? SceneViewModel
+    {
+        get => GetValue(SceneViewModelProperty);
+        set => SetValue(SceneViewModelProperty, value);
+    }
+
+    protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
+    {
+        ArgumentNullException.ThrowIfNull(change);
+        base.OnPropertyChanged(change);
+
+        if (change.Property == SceneViewModelProperty)
+        {
+            if (_subscribedVm is not null)
+            {
+                _subscribedVm.ViewportInvalidated -= OnViewportInvalidated;
+            }
+
+            _subscribedVm = SceneViewModel;
+            if (_subscribedVm is not null)
+            {
+                _subscribedVm.ViewportInvalidated += OnViewportInvalidated;
+                RequestSafeRender();
+            }
+        }
+    }
+
+    protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
+    {
+        base.OnAttachedToVisualTree(e);
+        _lastTickTime = _frameClock.Elapsed;
+
+        _moveTimer ??= new DispatcherTimer(
+            TimeSpan.FromMilliseconds(16),
+            DispatcherPriority.Render,
+            OnFrameTimerTick);
+        _moveTimer.Start();
+    }
+
+    protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
+    {
+        _moveTimer?.Stop();
+        _pressedKeys.Clear();
+        _dragMode = ActiveDragMode.None;
+        base.OnDetachedFromVisualTree(e);
+    }
+
+    protected override void OnOpenGlInit(GlInterface gl)
+    {
+        base.OnOpenGlInit(gl);
+        _renderer.Initialize(gl, GlVersion);
+        _glReady = true;
+        RequestNextFrameRendering();
+    }
+
+    protected override void OnOpenGlDeinit(GlInterface gl)
+    {
+        _glReady = false;
+        _renderer.Dispose();
+        base.OnOpenGlDeinit(gl);
+    }
+
+    protected override void OnOpenGlLost()
+    {
+        _glReady = false;
+        base.OnOpenGlLost();
+    }
+
+    protected override void OnOpenGlRender(GlInterface gl, int fb)
+    {
+        if (!_glReady || SceneViewModel is not { } vm)
+        {
+            return;
+        }
+
+        double scaling = TopLevel.GetTopLevel(this)?.RenderScaling ?? 1.0;
+        int pixelW = Math.Max(1, (int)Math.Round(Bounds.Width * scaling));
+        int pixelH = Math.Max(1, (int)Math.Round(Bounds.Height * scaling));
+        float aspect = (float)pixelW / pixelH;
+
+        List<SceneSourceRenderItem> renderSources = new(vm.PlacedSources.Count);
+        foreach (SceneSourceItemViewModel item in vm.PlacedSources)
+        {
+            VisualMeshData mesh = vm.ResolveSourceVisualMesh(item);
+            string cacheKey = vm.GetSourceCacheKey(item);
+            (Vector3 tint, Vector3 emissive) = ResolveSourceColors(item);
+            renderSources.Add(new SceneSourceRenderItem(
+                item.PlacementId,
+                cacheKey,
+                mesh,
+                new Vector3(item.PosX, item.PosY, item.PosZ),
+                tint,
+                emissive,
+                1.0f,
+                item.IsSelected));
+        }
+
+        Vector3? selectedOrigin = vm.SelectedPlacedSource is { } sel
+            ? new Vector3(sel.PosX, sel.PosY + 0.45f, sel.PosZ)
+            : null;
+
+        SceneRenderState state = new(
+            vm.Camera.GetViewMatrix(),
+            vm.Camera.GetProjectionMatrix(aspect),
+            vm.Camera.GetCameraPosition(),
+            vm.ActiveRoomMesh,
+            vm.RoomMeshVersion,
+            vm.RoomTranslucent,
+            vm.ShowGrid,
+            vm.MetricGridLines,
+            renderSources,
+            vm.CameraMode == CameraMode.Orbit,
+            vm.Camera.ListenerPosition,
+            vm.Camera.YawRadians,
+            vm.Camera.PitchRadians,
+            selectedOrigin,
+            vm.HighlightedGizmoAxis);
+
+        _renderer.Render(fb, pixelW, pixelH, state);
+    }
+
+    protected override void OnKeyDown(KeyEventArgs e)
+    {
+        ArgumentNullException.ThrowIfNull(e);
+        base.OnKeyDown(e);
+
+        if (e.Key == Key.Delete && SceneViewModel is { SelectedPlacedSource: not null } vm)
+        {
+            vm.RemoveSelectedSource();
+            e.Handled = true;
+            return;
+        }
+
+        if (IsMovementKey(e.Key))
+        {
+            _pressedKeys.Add(e.Key);
+            e.Handled = true;
+        }
+    }
+
+    protected override void OnKeyUp(KeyEventArgs e)
+    {
+        ArgumentNullException.ThrowIfNull(e);
+        base.OnKeyUp(e);
+
+        if (_pressedKeys.Remove(e.Key))
+        {
+            e.Handled = true;
+        }
+    }
+
+    protected override void OnLostFocus(FocusChangedEventArgs e)
+    {
+        base.OnLostFocus(e);
+        _pressedKeys.Clear();
+    }
+
+    protected override void OnPointerPressed(PointerPressedEventArgs e)
+    {
+        ArgumentNullException.ThrowIfNull(e);
+        base.OnPointerPressed(e);
+
+        Focus();
+        if (SceneViewModel is not { } vm)
+        {
+            return;
+        }
+
+        PointerPoint point = e.GetCurrentPoint(this);
+        _lastPointerPos = point.Position;
+        e.Pointer.Capture(this);
+
+        if (point.Properties.IsRightButtonPressed)
+        {
+            _dragMode = ActiveDragMode.RotateCamera;
+            e.Handled = true;
+            return;
+        }
+
+        if (point.Properties.IsMiddleButtonPressed)
+        {
+            _dragMode = ActiveDragMode.PanOrbit;
+            e.Handled = true;
+            return;
+        }
+
+        if (!point.Properties.IsLeftButtonPressed)
+        {
+            return;
+        }
+
+        Ray3D ray = vm.Camera.ScreenPointToRay(
+            (float)point.Position.X,
+            (float)point.Position.Y,
+            (float)Math.Max(1.0, Bounds.Width),
+            (float)Math.Max(1.0, Bounds.Height));
+
+        if (vm.SelectedPlacedSource is { } selected)
+        {
+            Vector3 gizmoOrigin = new(selected.PosX, selected.PosY + 0.45f, selected.PosZ);
+            GizmoAxis hitAxis = RayPicking.PickGizmoAxis(ray, gizmoOrigin);
+            if (hitAxis != GizmoAxis.None)
+            {
+                Vector3 axisDir = AxisToVector(hitAxis);
+                if (RayPicking.ProjectRayOntoAxis(ray, gizmoOrigin, axisDir, out float coord))
+                {
+                    _dragMode = ActiveDragMode.DragGizmoAxis;
+                    _dragAxis = hitAxis;
+                    _dragSourceId = selected.PlacementId;
+                    _dragStartSourcePos = new Vector3(selected.PosX, selected.PosY, selected.PosZ);
+                    _dragStartAxisCoord = coord;
+                    vm.HighlightedGizmoAxis = hitAxis;
+                    RequestSafeRender();
+                    e.Handled = true;
+                    return;
+                }
+            }
+        }
+
+        IEnumerable<PickableSource> pickables = vm.PlacedSources.Select(s =>
+            new PickableSource(s.PlacementId, new Vector3(s.PosX, s.PosY + 0.45f, s.PosZ), 0.55f));
+
+        Guid? pickedId = RayPicking.PickSource(ray, pickables);
+        vm.SelectSourceById(pickedId);
+
+        if (pickedId is Guid targetId && vm.SelectedPlacedSource is { } newSelected)
+        {
+            _dragMode = ActiveDragMode.DragFloorPlane;
+            _dragSourceId = targetId;
+            _dragStartSourcePos = new Vector3(newSelected.PosX, newSelected.PosY, newSelected.PosZ);
+
+            if (RayPicking.IntersectPlaneY(ray, _dragStartSourcePos.Y + 0.45f, out Vector3 hitPoint))
+            {
+                _dragPlaneOffset = _dragStartSourcePos - hitPoint;
+            }
+            else
+            {
+                _dragPlaneOffset = Vector3.Zero;
+            }
+        }
+
+        RequestSafeRender();
+        e.Handled = true;
+    }
+
+    protected override void OnPointerMoved(PointerEventArgs e)
+    {
+        ArgumentNullException.ThrowIfNull(e);
+        base.OnPointerMoved(e);
+
+        if (SceneViewModel is not { } vm)
+        {
+            return;
+        }
+
+        PointerPoint point = e.GetCurrentPoint(this);
+        Point pos = point.Position;
+        float dx = (float)(pos.X - _lastPointerPos.X);
+        float dy = (float)(pos.Y - _lastPointerPos.Y);
+        _lastPointerPos = pos;
+
+        if (_dragMode == ActiveDragMode.None)
+        {
+            UpdateHoverHighlight(vm, pos);
+            return;
+        }
+
+        switch (_dragMode)
+        {
+            case ActiveDragMode.RotateCamera:
+                vm.Camera.RotateLook(dx, dy);
+                vm.ApplyListenerTransform(vm.Camera.GetListenerTransform());
+                RequestSafeRender();
+                break;
+
+            case ActiveDragMode.PanOrbit:
+                vm.Camera.PanOrbitTarget(dx, dy);
+                RequestSafeRender();
+                break;
+
+            case ActiveDragMode.DragGizmoAxis:
+            {
+                Ray3D ray = vm.Camera.ScreenPointToRay(
+                    (float)pos.X,
+                    (float)pos.Y,
+                    (float)Math.Max(1.0, Bounds.Width),
+                    (float)Math.Max(1.0, Bounds.Height));
+                Vector3 gizmoOrigin = _dragStartSourcePos + new Vector3(0f, 0.45f, 0f);
+                Vector3 axisDir = AxisToVector(_dragAxis);
+                if (RayPicking.ProjectRayOntoAxis(ray, gizmoOrigin, axisDir, out float coord))
+                {
+                    float delta = coord - _dragStartAxisCoord;
+                    Vector3 next = _dragStartSourcePos + (axisDir * delta);
+                    vm.MoveSource(_dragSourceId, new DomainVector3D(next.X, next.Y, next.Z));
+                }
+
+                break;
+            }
+
+            case ActiveDragMode.DragFloorPlane:
+            {
+                Ray3D ray = vm.Camera.ScreenPointToRay(
+                    (float)pos.X,
+                    (float)pos.Y,
+                    (float)Math.Max(1.0, Bounds.Width),
+                    (float)Math.Max(1.0, Bounds.Height));
+                if (RayPicking.IntersectPlaneY(ray, _dragStartSourcePos.Y + 0.45f, out Vector3 hitPoint))
+                {
+                    Vector3 next = hitPoint + _dragPlaneOffset;
+                    vm.MoveSource(
+                        _dragSourceId,
+                        new DomainVector3D(next.X, _dragStartSourcePos.Y, next.Z));
+                }
+
+                break;
+            }
+        }
+
+        e.Handled = true;
+    }
+
+    protected override void OnPointerReleased(PointerReleasedEventArgs e)
+    {
+        ArgumentNullException.ThrowIfNull(e);
+        base.OnPointerReleased(e);
+
+        if (_dragMode != ActiveDragMode.None)
+        {
+            _dragMode = ActiveDragMode.None;
+            _dragAxis = GizmoAxis.None;
+            if (Equals(e.Pointer.Captured, this))
+            {
+                e.Pointer.Capture(null);
+            }
+
+            RequestSafeRender();
+            e.Handled = true;
+        }
+    }
+
+    protected override void OnPointerWheelChanged(PointerWheelEventArgs e)
+    {
+        ArgumentNullException.ThrowIfNull(e);
+        base.OnPointerWheelChanged(e);
+
+        if (SceneViewModel is { } vm && vm.Camera.ZoomOrAdjustHeight((float)e.Delta.Y))
+        {
+            vm.ApplyListenerTransform(vm.Camera.GetListenerTransform());
+            RequestSafeRender();
+            e.Handled = true;
+        }
+    }
+
+    private void OnFrameTimerTick(object? sender, EventArgs e)
+    {
+        TimeSpan now = _frameClock.Elapsed;
+        float dt = (float)Math.Clamp((now - _lastTickTime).TotalSeconds, 0.0, 0.1);
+        _lastTickTime = now;
+
+        if (!IsVisible || SceneViewModel is not { } vm || _pressedKeys.Count == 0)
+        {
+            return;
+        }
+
+        float forward = 0f;
+        float right = 0f;
+        float vertical = 0f;
+
+        if (_pressedKeys.Contains(Key.W) || _pressedKeys.Contains(Key.Z) || _pressedKeys.Contains(Key.Up))
+        {
+            forward += 1f;
+        }
+
+        if (_pressedKeys.Contains(Key.S) || _pressedKeys.Contains(Key.Down))
+        {
+            forward -= 1f;
+        }
+
+        if (_pressedKeys.Contains(Key.D) || _pressedKeys.Contains(Key.Right))
+        {
+            right += 1f;
+        }
+
+        if (_pressedKeys.Contains(Key.A) || _pressedKeys.Contains(Key.Q) || _pressedKeys.Contains(Key.Left))
+        {
+            right -= 1f;
+        }
+
+        if (_pressedKeys.Contains(Key.Space) || _pressedKeys.Contains(Key.E))
+        {
+            vertical += 1f;
+        }
+
+        if (_pressedKeys.Contains(Key.LeftCtrl) || _pressedKeys.Contains(Key.RightCtrl) || _pressedKeys.Contains(Key.C))
+        {
+            vertical -= 1f;
+        }
+
+        bool sprint = _pressedKeys.Contains(Key.LeftShift) || _pressedKeys.Contains(Key.RightShift);
+        if (vm.Camera.ApplyKeyboardMovement(forward, right, vertical, dt, sprint))
+        {
+            vm.ApplyListenerTransform(vm.Camera.GetListenerTransform());
+            RequestSafeRender();
+        }
+    }
+
+    private void UpdateHoverHighlight(Scene3DViewModel vm, Point pos)
+    {
+        GizmoAxis hovered = GizmoAxis.None;
+        if (vm.SelectedPlacedSource is { } sel)
+        {
+            Ray3D ray = vm.Camera.ScreenPointToRay(
+                (float)pos.X,
+                (float)pos.Y,
+                (float)Math.Max(1.0, Bounds.Width),
+                (float)Math.Max(1.0, Bounds.Height));
+            Vector3 gizmoOrigin = new(sel.PosX, sel.PosY + 0.45f, sel.PosZ);
+            hovered = RayPicking.PickGizmoAxis(ray, gizmoOrigin);
+        }
+
+        if (vm.HighlightedGizmoAxis != hovered)
+        {
+            vm.HighlightedGizmoAxis = hovered;
+            RequestSafeRender();
+        }
+    }
+
+    private void OnViewportInvalidated()
+    {
+        if (Dispatcher.UIThread.CheckAccess())
+        {
+            RequestSafeRender();
+        }
+        else
+        {
+            Dispatcher.UIThread.Post(RequestSafeRender, DispatcherPriority.Render);
+        }
+    }
+
+    private void RequestSafeRender()
+    {
+        if (_glReady && IsVisible)
+        {
+            RequestNextFrameRendering();
+        }
+    }
+
+    private static bool IsMovementKey(Key key) => key is
+        Key.W or Key.Z or Key.S or Key.A or Key.Q or Key.D or
+        Key.Up or Key.Down or Key.Left or Key.Right or
+        Key.Space or Key.E or Key.LeftCtrl or Key.RightCtrl or Key.C or
+        Key.LeftShift or Key.RightShift;
+
+    private static Vector3 AxisToVector(GizmoAxis axis) => axis switch
+    {
+        GizmoAxis.X => Vector3.UnitX,
+        GizmoAxis.Y => Vector3.UnitY,
+        GizmoAxis.Z => Vector3.UnitZ,
+        _ => Vector3.Zero,
+    };
+
+    private static (Vector3 Tint, Vector3 Emissive) ResolveSourceColors(SceneSourceItemViewModel item)
+    {
+        Vector3 tint = Vector3.One;
+        Vector3 emissive = Vector3.Zero;
+
+        if (item.IsMuted)
+        {
+            tint = new Vector3(0.45f, 0.47f, 0.52f);
+        }
+        else if (item.IsSolo)
+        {
+            tint = new Vector3(1.0f, 0.85f, 0.35f);
+            emissive = new Vector3(0.18f, 0.12f, 0.0f);
+        }
+        else if (item.IsPlaying)
+        {
+            emissive = new Vector3(0.04f, 0.22f, 0.12f);
+        }
+
+        if (item.IsSelected)
+        {
+            emissive += new Vector3(0.06f, 0.18f, 0.28f);
+        }
+
+        return (tint, emissive);
+    }
+}
