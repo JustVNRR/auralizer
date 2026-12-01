@@ -1,5 +1,7 @@
 using System.Globalization;
 using Auralizer.Application.Ports;
+using Auralizer.Application.Scenes;
+using Auralizer.Domain.Entities;
 using Avalonia.Styling;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -38,6 +40,13 @@ public sealed partial class MainWindowViewModel : ViewModelBase
             ActiveRoomSummary = $"Salle : {room.Name}";
             _ = Scene3D.LoadRoomVisualAsync(room);
         };
+
+        Scene3D.ExternalContextProvider = () => new SceneExternalContext(
+            Users.ActiveUser,
+            AudioSettings.SelectedReverbPlugin?.PluginId ?? "steamaudio",
+            AudioSettings.SelectedReverbMode,
+            AudioSettings.ReverbWetMix);
+        Scene3D.ExternalContextRestorer = RestoreSceneContextAsync;
 
         CurrentSectionViewModel = Users;
         EngineSummary = string.Format(
@@ -162,6 +171,52 @@ public sealed partial class MainWindowViewModel : ViewModelBase
         catch (Exception ex) when (ex is IOException or InvalidDataException or InvalidOperationException)
         {
             GlobalStatusMessage = $"Erreur d'initialisation : {ex.Message}";
+        }
+    }
+
+    private async Task RestoreSceneContextAsync(SceneDocument doc)
+    {
+        if (doc.User is { } userRef)
+        {
+            UserProfile? matchedUser = Users.Users.FirstOrDefault(u => u.Id == userRef.UserProfileId)
+                ?? Users.Users.FirstOrDefault(u => string.Equals(u.Name, userRef.Name, StringComparison.OrdinalIgnoreCase));
+
+            if (matchedUser is not null)
+            {
+                Users.SelectedUser = matchedUser;
+                Users.ActivateProfile(matchedUser);
+            }
+            else if (!string.IsNullOrWhiteSpace(userRef.HrtfFilePath) && File.Exists(userRef.HrtfFilePath))
+            {
+                _audioEngine.LoadHrtfSofa(userRef.HrtfFilePath);
+                ActiveUserSummary = $"HRTF : {userRef.HrtfDisplayName ?? userRef.Name}";
+            }
+        }
+
+        if (doc.Room is { } roomRef)
+        {
+            Room? matchedRoom = Rooms.Rooms.FirstOrDefault(r => r.Id == roomRef.RoomId)
+                ?? Rooms.Rooms.FirstOrDefault(r => string.Equals(r.Name, roomRef.Name, StringComparison.OrdinalIgnoreCase));
+
+            if (matchedRoom is not null)
+            {
+                Rooms.SelectedRoom = matchedRoom;
+                await Rooms.LoadRoomIntoEngineAsync(matchedRoom).ConfigureAwait(true);
+            }
+        }
+
+        if (!string.IsNullOrWhiteSpace(doc.Reverb.PluginId))
+        {
+            ReverbPluginDescriptor? matchedPlugin = AudioSettings.ReverbPlugins.FirstOrDefault(
+                p => string.Equals(p.PluginId, doc.Reverb.PluginId, StringComparison.OrdinalIgnoreCase));
+            if (matchedPlugin is not null)
+            {
+                AudioSettings.SelectedReverbPlugin = matchedPlugin;
+            }
+
+            AudioSettings.SelectedReverbMode = doc.Reverb.Mode;
+            AudioSettings.ReverbWetMix = doc.Reverb.WetMix;
+            AudioSettings.ApplyReverbSettings();
         }
     }
 }

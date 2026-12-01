@@ -7,4 +7,10 @@ public interface IFilePickerService
     Task<string?> PickGlbFileAsync();
 
     Task<string?> PickWavFileAsync();
+
+    Task<string?> PickOpenSceneFileAsync();
+
+    Task<string?> PickSaveSceneFileAsync(string suggestedFileName = "scene.auralscene.json");
+
+    Task<string?> PickSaveWavFileAsync(string suggestedFileName = "auralizer_binaural.wav");
 }

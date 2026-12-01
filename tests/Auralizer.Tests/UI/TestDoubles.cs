@@ -40,6 +40,8 @@ internal sealed class FakeAudioEnginePort : IAudioEnginePort
 
     public int ConcertStopCount { get; private set; }
 
+    public ulong? LastSeekFrame { get; private set; }
+
     public ReverbStats NextReverbStats { get; set; } =
         new(12.5f, 2048u, false, ReverbMode.Hybrid, 1.45f);
 
@@ -127,6 +129,8 @@ internal sealed class FakeAudioEnginePort : IAudioEnginePort
 
     public void ConcertSeek(ulong frameIndex)
     {
+        LastSeekFrame = frameIndex;
+        NextEngineStats = NextEngineStats with { ConcertFrameCursor = frameIndex };
     }
 
     public IReadOnlyList<ReverbPluginDescriptor> GetReverbPlugins() =>
@@ -151,7 +155,14 @@ internal sealed class FakeAudioEnginePort : IAudioEnginePort
     public ReverbStats GetReverbStats() => NextReverbStats;
 
     public void RenderOffline(Span<float> stereoInterleavedBuffer, uint frameCount)
-        => stereoInterleavedBuffer.Clear();
+    {
+        for (int i = 0; i < (int)frameCount && ((i * 2) + 1) < stereoInterleavedBuffer.Length; i++)
+        {
+            float sample = 0.25f * MathF.Sin(2f * MathF.PI * 440f * i / 48000f);
+            stereoInterleavedBuffer[i * 2] = sample;
+            stereoInterleavedBuffer[(i * 2) + 1] = sample;
+        }
+    }
 
     public AudioEngineStats GetStats() => NextEngineStats;
 
@@ -168,9 +179,23 @@ internal sealed class FakeFilePickerService : IFilePickerService
 
     public string? NextWavPath { get; set; }
 
+    public string? NextOpenScenePath { get; set; }
+
+    public string? NextSaveScenePath { get; set; }
+
+    public string? NextSaveWavPath { get; set; }
+
     public Task<string?> PickSofaFileAsync() => Task.FromResult(NextSofaPath);
 
     public Task<string?> PickGlbFileAsync() => Task.FromResult(NextGlbPath);
 
     public Task<string?> PickWavFileAsync() => Task.FromResult(NextWavPath);
+
+    public Task<string?> PickOpenSceneFileAsync() => Task.FromResult(NextOpenScenePath);
+
+    public Task<string?> PickSaveSceneFileAsync(string suggestedFileName = "scene.auralscene.json")
+        => Task.FromResult(NextSaveScenePath);
+
+    public Task<string?> PickSaveWavFileAsync(string suggestedFileName = "auralizer_binaural.wav")
+        => Task.FromResult(NextSaveWavPath);
 }

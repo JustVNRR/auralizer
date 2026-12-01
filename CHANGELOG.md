@@ -6,6 +6,23 @@ Le format repose sur [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), e
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-02 — Sprint 6 : Mode Concert, presets d'orchestre PHENICX, sauvegarde de scènes et export binaural WAV
+
+### Ajouté
+- **Mode « Concert » & Contrôles par pupitre (`Scene3DView` / `Scene3DViewModel` / `SceneSourceItemViewModel`)** :
+  - Barre de transport globale dédiée (`▶ Concert`, `⏸ Pause`, `⏹ Stop`), curseur de progression interactif (*Seek*) synchronisant l'horloge maître `ConcertSeek` et rafraîchissement temps réel `mm:ss / mm:ss`.
+  - Liste des pupitres avec pastille couleur par famille d'instruments et contrôles directs par source (`▶/⏸`, `M` muet, `S` solo) en plus du panneau d'inspection.
+- **Presets d'orchestre PHENICX (`OrchestraPresetService`)** :
+  - Découverte automatique des œuvres multi-pistes du catalogue (`Mozart`, `Beethoven`, `Mahler`, `Bruckner`, etc.) et déploiement symphonique en arc de cercle face à l'auditeur (cordes devant, bois au centre, cuivres/percussions au fond), adapté et borné aux dimensions de la salle active.
+- **Persistance complète `.auralscene.json` (`SceneDocument`, `ISceneFileStore`, `JsonSceneFileStore`)** :
+  - Sauvegarde et rechargement complets d'une scène (salle, profil utilisateur / HRTF, plugin et mode de réverbération, position/orientation de l'auditeur, pupitres et états audio), avec raccordement `MainWindowViewModel` et `AvaloniaFilePickerService`.
+- **Export Binaural WAV (`IBinauralWavExporter`, `BinauralWavExporter`)** :
+  - Rendu *offline* déterministe sur une instance isolée de `NativeEngineBridge` produisant un fichier `.wav` stéréo RIFF/WAVE sans interrompre l'écoute WASAPI active.
+
+### Tests
+- `Auralizer.Native.Tests` (9/9) : non-régression complète du moteur C++20 et des plugins de réverbération.
+- `Auralizer.Tests` (42/42) : ajout des tests de presets symphoniques et sérialisation JSON (`OrchestraPresetAndScenePersistenceTests`), test E2E réel de rendu et export binaural WAV avec vérification ILD (`BinauralWavExportTests`), et tests complets `Scene3DViewModelTests` (preset, seek, sauvegarde/chargement et export WAV).
+
 ## [0.6.0] - 2026-12-02 — Sprint 5 : Viewport 3D Silk.NET OpenGL, navigation temps réel et ray picking
 
 ### Ajouté

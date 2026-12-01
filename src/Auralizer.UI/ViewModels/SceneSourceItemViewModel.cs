@@ -1,5 +1,7 @@
+using Auralizer.Application.Services;
 using Auralizer.Domain.ValueObjects;
 using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
 
 namespace Auralizer.UI.ViewModels;
 
@@ -20,6 +22,8 @@ public sealed partial class SceneSourceItemViewModel : ViewModelBase
         string? instrumentType,
         string? visualModelPath,
         Vector3D initialPosition,
+        double durationSeconds = 0.0,
+        string? colorHex = null,
         Action<SceneSourceItemViewModel>? positionChanged = null,
         Action<SceneSourceItemViewModel>? gainChanged = null,
         Action<SceneSourceItemViewModel>? playbackChanged = null)
@@ -32,6 +36,10 @@ public sealed partial class SceneSourceItemViewModel : ViewModelBase
         Category = category;
         InstrumentType = instrumentType;
         VisualModelPath = visualModelPath;
+        DurationSeconds = Math.Max(0.0, durationSeconds);
+        ColorHex = string.IsNullOrWhiteSpace(colorHex)
+            ? OrchestraPresetService.InferSectionColorHex(instrumentType, category, label)
+            : colorHex;
         _positionChanged = positionChanged;
         _gainChanged = gainChanged;
         _playbackChanged = playbackChanged;
@@ -60,6 +68,11 @@ public sealed partial class SceneSourceItemViewModel : ViewModelBase
 
     public string? VisualModelPath { get; }
 
+    public double DurationSeconds { get; }
+
+    [ObservableProperty]
+    public partial string ColorHex { get; set; }
+
     [ObservableProperty]
     public partial float PosX { get; set; }
 
@@ -86,6 +99,20 @@ public sealed partial class SceneSourceItemViewModel : ViewModelBase
 
     [ObservableProperty]
     public partial bool IsSelected { get; set; }
+
+    public string PlayToggleIcon => IsPlaying ? "⏸" : "▶";
+
+    [RelayCommand]
+    public void TogglePlay() => IsPlaying = !IsPlaying;
+
+    [RelayCommand]
+    public void StopPlayback() => IsPlaying = false;
+
+    [RelayCommand]
+    public void ToggleMute() => IsMuted = !IsMuted;
+
+    [RelayCommand]
+    public void ToggleSolo() => IsSolo = !IsSolo;
 
     public Vector3D Position => new(PosX, PosY, PosZ);
 
@@ -137,6 +164,7 @@ public sealed partial class SceneSourceItemViewModel : ViewModelBase
         }
 
         OnPropertyChanged(nameof(StateBadge));
+        OnPropertyChanged(nameof(PlayToggleIcon));
     }
 
     partial void OnPosXChanged(float value) => NotifyPositionChanged();
@@ -156,6 +184,7 @@ public sealed partial class SceneSourceItemViewModel : ViewModelBase
     partial void OnIsPlayingChanged(bool value)
     {
         OnPropertyChanged(nameof(StateBadge));
+        OnPropertyChanged(nameof(PlayToggleIcon));
         if (!_suppressCallbacks)
         {
             _playbackChanged?.Invoke(this);

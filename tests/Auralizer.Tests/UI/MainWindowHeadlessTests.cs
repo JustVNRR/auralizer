@@ -1,6 +1,7 @@
 using Auralizer.Application.Ports;
 using Auralizer.Application.Services;
 using Auralizer.Infrastructure.Assets;
+using Auralizer.Infrastructure.Audio;
 using Auralizer.Infrastructure.Persistence;
 using Auralizer.UI;
 using Auralizer.UI.ViewModels;
@@ -64,7 +65,16 @@ public sealed class MainWindowHeadlessTests : IDisposable
             engine,
             picker);
         AudioSettingsViewModel audioVm = new(engine);
-        Scene3DViewModel sceneVm = new(engine, visualLoader, materialRepo, sourceService);
+        Scene3DViewModel sceneVm = new(
+            engine,
+            visualLoader,
+            materialRepo,
+            sourceService,
+            new OrchestraPresetService(),
+            new JsonSceneFileStore(),
+            new BinauralWavExporter(() => new FakeAudioEnginePort()),
+            picker,
+            gltfLoader);
 
         StubSeeder seeder = new();
         MainWindowViewModel mainVm = new(

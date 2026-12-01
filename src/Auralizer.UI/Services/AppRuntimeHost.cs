@@ -49,10 +49,13 @@ public sealed class AppRuntimeHost : IDisposable
         services.AddSingleton<ISofaValidator, SofaFileValidator>();
         services.AddSingleton<IWavMetadataReader, WavMetadataReader>();
         services.AddSingleton<IDataSeeder, LegacyAndPhenicxSeeder>();
+        services.AddSingleton<ISceneFileStore, JsonSceneFileStore>();
 
         services.AddSingleton<UserProfileService>();
         services.AddSingleton<RoomService>();
         services.AddSingleton<AudioSourceService>();
+        services.AddSingleton<OrchestraPresetService>();
+        services.AddSingleton<IBinauralWavExporter>(_ => new BinauralWavExporter(() => new NativeEngineBridge()));
 
         services.AddSingleton<IAudioEnginePort>(_ =>
         {
