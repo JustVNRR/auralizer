@@ -8,48 +8,96 @@
              x:Class="Auralizer.UI.Views.Scene3DView"
              x:DataType="vm:Scene3DViewModel">
   <Grid RowDefinitions="Auto,10,*,10,Auto">
-    <!-- Barre d'outils caméra, presets PHENICX & fichiers scène/export -->
+    <!-- Barre d'outils Studio 3D : Salle & Réverbération + Caméra & Concert -->
     <Border Grid.Row="0" CornerRadius="8" Padding="10,8"
             BorderThickness="1" BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}">
-      <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
-        <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-          <Button Content="1re pers."
-                  Command="{Binding SetFirstPersonModeCommand}"
-                  Classes.accent="{Binding IsFirstPersonMode}" />
-          <Button Content="Orbite"
-                  Command="{Binding SetOrbitModeCommand}"
-                  Classes.accent="{Binding IsOrbitMode}" />
-          <Button Content="Recentrer" Command="{Binding ResetCameraCommand}" />
-          <ToggleButton Content="Grille" IsChecked="{Binding ShowGrid}" />
-          <ToggleButton Content="Murs translucides" IsChecked="{Binding RoomTranslucent}" />
-        </StackPanel>
+      <StackPanel Spacing="8">
+        <!-- Ligne 1 : Salle active & Réverbération en direct -->
+        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="14">
+          <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+            <TextBlock Text="Salle" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center" Opacity="0.8" />
+            <ComboBox Width="185" Focusable="False"
+                      ItemsSource="{Binding RoomsPanel.Rooms}"
+                      SelectedItem="{Binding QuickSelectedRoom}">
+              <ComboBox.ItemTemplate>
+                <DataTemplate x:DataType="entities:Room">
+                  <TextBlock Text="{Binding Name}" />
+                </DataTemplate>
+              </ComboBox.ItemTemplate>
+            </ComboBox>
+          </StackPanel>
 
-        <!-- Presets d'orchestre PHENICX -->
-        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6"
-                    HorizontalAlignment="Center" VerticalAlignment="Center">
-          <ComboBox Width="210"
-                    ItemsSource="{Binding AvailablePresets}"
-                    SelectedItem="{Binding SelectedPreset}">
-            <ComboBox.ItemTemplate>
-              <DataTemplate x:DataType="services:OrchestraWorkPreset">
-                <TextBlock Text="{Binding SummaryLabel}" />
-              </DataTemplate>
-            </ComboBox.ItemTemplate>
-          </ComboBox>
-          <Button Content="Charger concert"
-                  Command="{Binding LoadSelectedOrchestraPresetCommand}"
-                  Classes="accent" />
-        </StackPanel>
+          <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8"
+                      HorizontalAlignment="Center" VerticalAlignment="Center">
+            <ToggleButton Focusable="False"
+                          Content="{Binding AudioPanel.ReverbToggleLabel}"
+                          IsChecked="{Binding AudioPanel.IsReverbEnabled}"
+                          Classes.accent="{Binding AudioPanel.IsReverbEnabled}" />
+            <ComboBox Width="205" Focusable="False"
+                      ItemsSource="{Binding AudioPanel.QuickReverbOptions}"
+                      SelectedItem="{Binding AudioPanel.SelectedQuickReverbOption}">
+              <ComboBox.ItemTemplate>
+                <DataTemplate x:DataType="vm:QuickReverbOption">
+                  <TextBlock Text="{Binding Label}" />
+                </DataTemplate>
+              </ComboBox.ItemTemplate>
+            </ComboBox>
+            <TextBlock Text="Niveau" FontSize="12" VerticalAlignment="Center" Opacity="0.8" />
+            <Slider Width="110" Focusable="False"
+                    Minimum="0" Maximum="1"
+                    Value="{Binding AudioPanel.ReverbWetMix}"
+                    VerticalAlignment="Center" />
+            <TextBlock Width="38" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center"
+                       Text="{Binding AudioPanel.ReverbWetMix, StringFormat={}{0:P0}}" />
+          </StackPanel>
 
-        <!-- Persistance scène & export WAV -->
-        <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-          <Button Content="Ouvrir scène" Command="{Binding LoadSceneCommand}" />
-          <Button Content="Sauver scène" Command="{Binding SaveSceneCommand}" />
-          <Button Content="Export WAV binaural"
-                  Command="{Binding ExportBinauralWavCommand}"
-                  IsEnabled="{Binding !IsExportingWav}" />
-        </StackPanel>
-      </Grid>
+          <TextBlock Grid.Column="2" VerticalAlignment="Center" FontSize="12" FontWeight="SemiBold" Opacity="0.85"
+                     Text="{Binding AudioPanel.EstimatedRt60Mid, StringFormat={}RT60 {0:F2} s}" />
+        </Grid>
+
+        <!-- Ligne 2 : Caméra, presets PHENICX & fichiers scène/export -->
+        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
+          <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+            <Button Content="1re pers."
+                    Focusable="False"
+                    Command="{Binding SetFirstPersonModeCommand}"
+                    Classes.accent="{Binding IsFirstPersonMode}" />
+            <Button Content="Orbite"
+                    Focusable="False"
+                    Command="{Binding SetOrbitModeCommand}"
+                    Classes.accent="{Binding IsOrbitMode}" />
+            <Button Content="Recentrer" Focusable="False" Command="{Binding ResetCameraCommand}" />
+            <ToggleButton Content="Grille" Focusable="False" IsChecked="{Binding ShowGrid}" />
+            <ToggleButton Content="Murs translucides" Focusable="False" IsChecked="{Binding RoomTranslucent}" />
+          </StackPanel>
+
+          <!-- Presets d'orchestre PHENICX -->
+          <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6"
+                      HorizontalAlignment="Center" VerticalAlignment="Center">
+            <ComboBox Width="205" Focusable="False"
+                      ItemsSource="{Binding AvailablePresets}"
+                      SelectedItem="{Binding SelectedPreset}">
+              <ComboBox.ItemTemplate>
+                <DataTemplate x:DataType="services:OrchestraWorkPreset">
+                  <TextBlock Text="{Binding SummaryLabel}" />
+                </DataTemplate>
+              </ComboBox.ItemTemplate>
+            </ComboBox>
+            <Button Content="Charger concert" Focusable="False"
+                    Command="{Binding LoadSelectedOrchestraPresetCommand}"
+                    Classes="accent" />
+          </StackPanel>
+
+          <!-- Persistance scène & export WAV -->
+          <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+            <Button Content="Ouvrir" Focusable="False" Command="{Binding LoadSceneCommand}" />
+            <Button Content="Sauver" Focusable="False" Command="{Binding SaveSceneCommand}" />
+            <Button Content="Export WAV" Focusable="False"
+                    Command="{Binding ExportBinauralWavCommand}"
+                    IsEnabled="{Binding !IsExportingWav}" />
+          </StackPanel>
+        </Grid>
+      </StackPanel>
     </Border>
 
     <!-- Zone principale : Viewport 3D + Inspecteur latéral -->
@@ -76,7 +124,7 @@
                 <Run Text="{Binding ListenerYawDeg, StringFormat={}{0:F0}}" />
                 <Run Text="°" />
               </TextBlock>
-              <TextBlock Text="ZQSD/WASD : déplacer · Espace/Ctrl : hauteur · Clic droit : regarder · Clic gauche : sélectionner / déplacer"
+              <TextBlock Text="ZQSD ou Flèches : déplacer · Espace ou E : monter · Ctrl ou C : descendre · Clic gauche ou droit : tourner · Molette : zoom"
                          FontSize="10" Foreground="#94A3B8" />
             </StackPanel>
           </Border>

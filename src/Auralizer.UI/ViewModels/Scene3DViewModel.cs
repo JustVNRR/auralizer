@@ -42,6 +42,7 @@ public sealed partial class Scene3DViewModel : ViewModelBase
     private uint _nextVoiceId = 1u;
     private long _roomMeshVersion;
     private bool _suppressSeekCallback;
+    private bool _suppressQuickRoomLoad;
 
     public Scene3DViewModel(
         IAudioEnginePort audioEngine,
@@ -83,6 +84,15 @@ public sealed partial class Scene3DViewModel : ViewModelBase
     public Func<SceneDocument, Task>? ExternalContextRestorer { get; set; }
 
     [ObservableProperty]
+    public partial RoomsViewModel? RoomsPanel { get; set; }
+
+    [ObservableProperty]
+    public partial AudioSettingsViewModel? AudioPanel { get; set; }
+
+    [ObservableProperty]
+    public partial Room? QuickSelectedRoom { get; set; }
+
+    [ObservableProperty]
     public partial OrchestraWorkPreset? SelectedPreset { get; set; }
 
     [ObservableProperty]
@@ -105,7 +115,7 @@ public sealed partial class Scene3DViewModel : ViewModelBase
     public partial AudioSource? SelectedCatalogSource { get; set; }
 
     [ObservableProperty]
-    public partial CameraMode CameraMode { get; set; } = CameraMode.Orbit;
+    public partial CameraMode CameraMode { get; set; } = CameraMode.FirstPerson;
 
     public bool IsFirstPersonMode => CameraMode == CameraMode.FirstPerson;
 
@@ -156,6 +166,17 @@ public sealed partial class Scene3DViewModel : ViewModelBase
     public event Action? ViewportInvalidated;
 
     partial void OnCatalogSearchQueryChanged(string value) => ApplyCatalogFilter();
+
+    partial void OnQuickSelectedRoomChanged(Room? value)
+    {
+        if (_suppressQuickRoomLoad || value is null || RoomsPanel is null)
+        {
+            return;
+        }
+
+        RoomsPanel.SelectedRoom = value;
+        _ = RoomsPanel.LoadRoomIntoEngineAsync(value);
+    }
 
     partial void OnConcertDurationSecondsChanged(double value) =>
         OnPropertyChanged(nameof(ConcertTimeLabel));
@@ -230,6 +251,16 @@ public sealed partial class Scene3DViewModel : ViewModelBase
             VisualMeshData mesh = await Task.Run(() => _visualMeshLoader.LoadMesh(path, colorsById)).ConfigureAwait(true);
 
             ActiveRoom = room;
+            _suppressQuickRoomLoad = true;
+            try
+            {
+                QuickSelectedRoom = room;
+            }
+            finally
+            {
+                _suppressQuickRoomLoad = false;
+            }
+
             ActiveRoomMesh = mesh;
             _roomMeshVersion++;
             MetricGridLines = ProceduralMeshFactory.BuildMetricGridLines(mesh.Bounds);
@@ -283,7 +314,7 @@ public sealed partial class Scene3DViewModel : ViewModelBase
             source.Format.DurationSeconds,
             OrchestraPresetService.InferSectionColorHex(source.InstrumentType, source.Category, source.Name),
             gainDb: 0f,
-            isPlaying: false,
+            isPlaying: true,
             isMuted: false,
             isSolo: false,
             loopPlayback: true);
@@ -305,7 +336,10 @@ public sealed partial class Scene3DViewModel : ViewModelBase
             return;
         }
 
-        LoadOrchestraPreset(SelectedPreset.WorkGroup);
+        if (LoadOrchestraPreset(SelectedPreset.WorkGroup) > 0)
+        {
+            ConcertPlayAll();
+        }
     }
 
     public int LoadOrchestraPreset(string workGroup)

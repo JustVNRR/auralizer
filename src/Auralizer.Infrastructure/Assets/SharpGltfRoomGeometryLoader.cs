@@ -167,9 +167,9 @@ public sealed class SharpGltfRoomGeometryLoader : IRoomGeometryLoader
 
         BoundingBox3D bounds = BoundingBox3D.FromPoints(allPoints);
         float signedVolume = (float)Math.Abs(signedVolumeSum);
-        float approximateVolume = signedVolume > 1e-2f && signedVolume <= bounds.BoxVolume * 1.15f
+        float approximateVolume = signedVolume >= bounds.BoxVolume * 0.40f && signedVolume <= bounds.BoxVolume * 1.15f
             ? signedVolume
-            : bounds.BoxVolume;
+            : (bounds.BoxVolume > 1e-2f ? bounds.BoxVolume * 0.75f : signedVolume);
 
         return new AcousticRoomGeometry(
             legacyRoomId,

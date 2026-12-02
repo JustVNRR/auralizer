@@ -60,6 +60,7 @@ struct VoiceSlot
     float pz = -1.0f;
     float target_gain = 1.0f;
     float smoothed_gain = 0.0f;
+    float smoothed_reverb_gain = 0.0f;
     bool active = false;
     bool is_playing = false;
     bool is_muted = false;
@@ -216,6 +217,9 @@ private:
     uint32_t active_reverb_mode_ = AURALIZER_REVERB_MODE_HYBRID;
     CachedRoomGeometry cached_geometry_;
     bool has_explicit_wet_mix_ = false;
+    bool has_control_source_pos_ = false;
+    float control_source_pos_[3]{ 0.0f, 1.5f, -2.0f };
+    float cached_room_center_[3]{ 0.0f, 1.5f, -2.0f };
     float control_listener_pos_[3]{ 0.0f, 1.7f, 0.0f };
     float control_listener_ahead_[3]{ 0.0f, 0.0f, -1.0f };
     float control_listener_up_[3]{ 0.0f, 1.0f, 0.0f };

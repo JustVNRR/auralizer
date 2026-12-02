@@ -7,14 +7,16 @@ using Auralizer.UI.ViewModels;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
+using Avalonia.Media;
 using Avalonia.OpenGL;
 using Avalonia.OpenGL.Controls;
+using Avalonia.Rendering;
 using Avalonia.Threading;
 using DomainVector3D = Auralizer.Domain.ValueObjects.Vector3D;
 
 namespace Auralizer.UI.Controls;
 
-public sealed class SceneViewportControl : OpenGlControlBase, IDisposable
+public sealed class SceneViewportControl : OpenGlControlBase, ICustomHitTest, IDisposable
 {
     public static readonly StyledProperty<Scene3DViewModel?> SceneViewModelProperty =
         AvaloniaProperty.Register<SceneViewportControl, Scene3DViewModel?>(nameof(SceneViewModel));
@@ -57,6 +59,15 @@ public sealed class SceneViewportControl : OpenGlControlBase, IDisposable
         _renderer.Dispose();
     }
 
+    public bool HitTest(Point point) => new Rect(Bounds.Size).Contains(point);
+
+    public override void Render(DrawingContext context)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        base.Render(context);
+        context.FillRectangle(Brushes.Transparent, new Rect(Bounds.Size));
+    }
+
     public Scene3DViewModel? SceneViewModel
     {
         get => GetValue(SceneViewModelProperty);
@@ -94,6 +105,7 @@ public sealed class SceneViewportControl : OpenGlControlBase, IDisposable
             DispatcherPriority.Render,
             OnFrameTimerTick);
         _moveTimer.Start();
+        Dispatcher.UIThread.Post(() => Focus(), DispatcherPriority.Input);
     }
 
     protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
@@ -296,6 +308,10 @@ public sealed class SceneViewportControl : OpenGlControlBase, IDisposable
             {
                 _dragPlaneOffset = Vector3.Zero;
             }
+        }
+        else
+        {
+            _dragMode = ActiveDragMode.RotateCamera;
         }
 
         RequestSafeRender();

@@ -34,11 +34,11 @@ namespace {
 
 constexpr int32_t kMaxAmbisonicOrder = 1;
 constexpr int32_t kAmbisonicChannels = 4; // (order + 1)^2 for order 1
-constexpr float kMaxReverbDurationSec = 2.0f;
+constexpr float kMaxReverbDurationSec = 3.0f;
 constexpr int32_t kDefaultRays = 2048;
 constexpr int32_t kParametricRays = 1024;
 constexpr int32_t kMinRays = 512;
-constexpr int32_t kDefaultBounces = 8;
+constexpr int32_t kDefaultBounces = 12;
 constexpr int32_t kMinInteractiveSimIntervalMs = 45;
 constexpr double kAdaptiveSimHighMs = 45.0;
 constexpr double kAdaptiveSimLowMs = 20.0;
@@ -156,6 +156,7 @@ struct AuralizerReverbInstance
     IPLVector3 listener_ahead{ 0.0f, 0.0f, -1.0f };
     IPLVector3 listener_up{ 0.0f, 1.0f, 0.0f };
     IPLVector3 source_pos{ 0.0f, 1.5f, -2.0f };
+    bool has_source_pos = false;
 
     // Lock-free mirror of listener basis read on the real-time audio callback thread.
     std::atomic<float> rt_listener_pos_x{ 0.0f };
@@ -173,6 +174,7 @@ struct AuralizerReverbInstance
     std::atomic<bool> budget_degraded{ false };
     std::atomic<uint32_t> active_rays{ 0 };
     std::atomic<float> estimated_rt60_mid{ 0.0f };
+    float fallback_rt60_mid = 0.0f;
 };
 
 namespace {
@@ -360,7 +362,7 @@ void run_one_simulation_step(AuralizerReverbInstance* inst)
     inputs.reverbScale[0] = 1.0f;
     inputs.reverbScale[1] = 1.0f;
     inputs.reverbScale[2] = 1.0f;
-    inputs.hybridReverbTransitionTime = 0.5f;
+    inputs.hybridReverbTransitionTime = 0.25f;
     inputs.hybridReverbOverlapPercent = 0.25f;
     inputs.baked = IPL_FALSE;
 
@@ -401,7 +403,10 @@ void run_one_simulation_step(AuralizerReverbInstance* inst)
             inst->reflection_params = outputs.reflections;
             inst->has_valid_simulation = true;
             inst->active_rays.store(static_cast<uint32_t>(numRays), std::memory_order_relaxed);
-            inst->estimated_rt60_mid.store(outputs.reflections.reverbTimes[1], std::memory_order_relaxed);
+            const float rt60 = outputs.reflections.reverbTimes[1] > 0.01f
+                ? outputs.reflections.reverbTimes[1]
+                : inst->fallback_rt60_mid;
+            inst->estimated_rt60_mid.store(rt60, std::memory_order_relaxed);
         }
     }
 
@@ -804,8 +809,20 @@ int32_t steamaudio_set_geometry(AuralizerReverbHandle handle, const AuralizerRev
         };
     }
 
+    double sumAlphaMid = 0.0;
+    for (uint32_t t = 0; t < geometry->triangle_count; ++t)
+    {
+        sumAlphaMid += materials[materialIndices[t]].absorption[1];
+    }
+    const float avgAlphaMid = std::clamp(static_cast<float>(sumAlphaMid / std::max(1u, geometry->triangle_count)), 0.02f, 0.98f);
+    const float vol = std::max(10.0f, geometry->room_volume_m3);
+    const float area = std::max(10.0f, geometry->room_surface_area_m2);
+    const float eyringDenom = -area * std::log(1.0f - avgAlphaMid);
+    const float fallbackRt60 = eyringDenom > 1e-4f ? std::clamp((0.161f * vol) / eyringDenom, 0.12f, 6.0f) : 1.0f;
+
     {
         std::lock_guard<std::mutex> audioLock(handle->audio_mutex);
+        handle->fallback_rt60_mid = fallbackRt60;
         release_simulation_objects(handle);
 
         IPLSceneSettings sceneSettings{};
@@ -910,9 +927,10 @@ void steamaudio_update_source_centroid(AuralizerReverbHandle handle, float px, f
         const float dx = px - handle->source_pos.x;
         const float dy = py - handle->source_pos.y;
         const float dz = pz - handle->source_pos.z;
-        if (((dx * dx) + (dy * dy) + (dz * dz)) > 1e-4f)
+        if (!handle->has_source_pos || ((dx * dx) + (dy * dy) + (dz * dz)) > 1e-4f)
         {
             handle->source_pos = IPLVector3{ px, py, pz };
+            handle->has_source_pos = true;
             changed = true;
         }
     }
@@ -1018,6 +1036,23 @@ int32_t steamaudio_process_block(
         IPLReflectionEffectParams params = handle->reflection_params;
         params.type = reflType;
         params.numChannels = reflChannels;
+        if (reflType == IPL_REFLECTIONEFFECTTYPE_HYBRID)
+        {
+            const float maxEq = std::max({ params.eq[0], params.eq[1], params.eq[2] });
+            if (maxEq > 1e-5f && maxEq < 0.28f)
+            {
+                const float boost = std::min(28.0f, 0.28f / maxEq);
+                params.eq[0] = std::min(1.0f, params.eq[0] * boost);
+                params.eq[1] = std::min(1.0f, params.eq[1] * boost);
+                params.eq[2] = std::min(1.0f, params.eq[2] * boost);
+            }
+            else if (maxEq <= 1e-5f && params.reverbTimes[1] > 0.15f)
+            {
+                params.eq[0] = 0.18f;
+                params.eq[1] = 0.18f;
+                params.eq[2] = 0.14f;
+            }
+        }
         iplReflectionEffectApply(handle->reflection_effect, &params, &inBuf, &reflOutBuf, nullptr);
 
         IPLAudioBuffer ambiFullBuf{ kAmbisonicChannels, static_cast<IPLint32>(handle->frame_size), ambiPtrs.data() };

@@ -125,6 +125,60 @@ public sealed class NativeEngineBridgeTests
     }
 
     [Fact]
+    public void AllReverbModesProduceAudibleTailAfterHotSwapOnHallGeometry()
+    {
+        using NativeEngineBridge bridge = new();
+        bridge.Initialize(sampleRate: 48000, frameSize: 512);
+
+        AcousticRoomGeometry geometry = CreateSyntheticHallGeometry(20f, 12f, 25f);
+        AcousticMaterial material = new(
+            Guid.NewGuid(),
+            1,
+            "Plaster",
+            AcousticSpectrum.Uniform(0.10f),
+            AcousticSpectrum.Uniform(0.25f));
+
+        bridge.SetRoomGeometry(geometry, [material]);
+        bridge.SetListenerTransform(new Transform3D(new Vector3D(0f, 1.7f, 6f), Vector3D.ForwardDefault, Vector3D.UnitY));
+        bridge.SetReverbWetMix(0.50f);
+
+        float[] burst = MakeSineWave(440f, 48000, 4800); // 0.1 s burst
+
+        (string PluginId, ReverbMode Mode)[] modes =
+        [
+            ("steamaudio", ReverbMode.Hybrid),
+            ("steamaudio", ReverbMode.Parametric),
+            ("steamaudio", ReverbMode.Convolution),
+            ("fdn_light", ReverbMode.Parametric),
+        ];
+
+        foreach ((string pluginId, ReverbMode mode) in modes)
+        {
+            bridge.SelectReverbPlugin(pluginId, mode);
+            bridge.FlushReverbSimulation();
+
+            bridge.RemoveSource(1);
+            bridge.AddSourceFromPcm(1, burst, 48000, new Vector3D(0f, 1.7f, -4f));
+            bridge.SetSourcePlayback(1, isPlaying: true, isMuted: false, isSolo: false, loopPlayback: false);
+
+            float[] output = new float[48000 * 2]; // 1.0 s total
+            bridge.RenderOffline(output, 48000);
+
+            ReadOnlySpan<float> drySegment = output.AsSpan(0, 4800 * 2);
+            ReadOnlySpan<float> tailSegment = output.AsSpan(9600 * 2, 38400 * 2); // 0.2 s .. 1.0 s
+
+            (double dryL, double dryR) = ComputeLrRms(drySegment);
+            (double tailL, double tailR) = ComputeLrRms(tailSegment);
+            double dryRms = Math.Max(dryL, dryR);
+            double tailRms = Math.Max(tailL, tailR);
+
+            Assert.True(
+                tailRms > dryRms * 0.08,
+                $"{pluginId}/{mode} tail too quiet: dry={dryRms:F5}, tail={tailRms:F5}");
+        }
+    }
+
+    [Fact]
     public void RealLegacyMusikvereinAndSofaLoadIntoSteamAudioEmbreeWhenPresent()
     {
         string? legacyAssets = FindLegacyAssetsDir();

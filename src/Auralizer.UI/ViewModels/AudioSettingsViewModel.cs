@@ -6,10 +6,13 @@ using CommunityToolkit.Mvvm.Input;
 
 namespace Auralizer.UI.ViewModels;
 
+public sealed record QuickReverbOption(string PluginId, ReverbMode Mode, string Label);
+
 public sealed partial class AudioSettingsViewModel : ViewModelBase
 {
     private readonly IAudioEnginePort _audioEngine;
     private readonly DspLoadGuard _dspLoadGuard = new();
+    private bool _suppressQuickReverbSync;
 
     public AudioSettingsViewModel(IAudioEnginePort audioEngine)
     {
@@ -22,6 +25,8 @@ public sealed partial class AudioSettingsViewModel : ViewModelBase
 
     public ObservableCollection<ReverbMode> AvailableReverbModes { get; } = [];
 
+    public ObservableCollection<QuickReverbOption> QuickReverbOptions { get; } = [];
+
     [ObservableProperty]
     public partial AudioDeviceDescriptor? SelectedOutputDevice { get; set; }
 
@@ -32,7 +37,15 @@ public sealed partial class AudioSettingsViewModel : ViewModelBase
     public partial ReverbMode SelectedReverbMode { get; set; } = ReverbMode.Hybrid;
 
     [ObservableProperty]
-    public partial float ReverbWetMix { get; set; } = 0.35f;
+    public partial QuickReverbOption? SelectedQuickReverbOption { get; set; }
+
+    [ObservableProperty]
+    public partial bool IsReverbEnabled { get; set; } = true;
+
+    public string ReverbToggleLabel => IsReverbEnabled ? "Réverb ON" : "Réverb OFF";
+
+    [ObservableProperty]
+    public partial float ReverbWetMix { get; set; } = 0.50f;
 
     [ObservableProperty]
     public partial bool IsAudioRunning { get; private set; }
@@ -102,11 +115,43 @@ public sealed partial class AudioSettingsViewModel : ViewModelBase
         }
     }
 
+    partial void OnIsReverbEnabledChanged(bool value)
+    {
+        OnPropertyChanged(nameof(ReverbToggleLabel));
+        try
+        {
+            _audioEngine.SetReverbWetMix(value ? ReverbWetMix : 0f);
+        }
+        catch (InvalidOperationException)
+        {
+            // Ignorer si moteur non initialisé en design-time.
+        }
+    }
+
+    partial void OnSelectedQuickReverbOptionChanged(QuickReverbOption? value)
+    {
+        if (_suppressQuickReverbSync || value is null)
+        {
+            return;
+        }
+
+        ReverbPluginDescriptor? targetPlugin = ReverbPlugins.FirstOrDefault(
+            p => string.Equals(p.PluginId, value.PluginId, StringComparison.OrdinalIgnoreCase));
+        if (targetPlugin is null)
+        {
+            return;
+        }
+
+        SelectedReverbPlugin = targetPlugin;
+        SelectedReverbMode = value.Mode;
+        ApplyReverbSettings();
+    }
+
     partial void OnReverbWetMixChanged(float value)
     {
         try
         {
-            _audioEngine.SetReverbWetMix(value);
+            _audioEngine.SetReverbWetMix(IsReverbEnabled ? value : 0f);
         }
         catch (InvalidOperationException)
         {
@@ -136,6 +181,9 @@ public sealed partial class AudioSettingsViewModel : ViewModelBase
 
             SelectedReverbPlugin ??= ReverbPlugins.FirstOrDefault(p => p.PluginId == "steamaudio")
                                     ?? ReverbPlugins.FirstOrDefault();
+
+            RebuildQuickReverbOptions();
+            SyncQuickReverbSelection();
 
             RefreshTelemetry();
             StatusMessage = $"{OutputDevices.Count} périphérique(s) WASAPI et {ReverbPlugins.Count} plugin(s) détectés.";
@@ -185,8 +233,9 @@ public sealed partial class AudioSettingsViewModel : ViewModelBase
         try
         {
             _audioEngine.SelectReverbPlugin(SelectedReverbPlugin.PluginId, SelectedReverbMode);
-            _audioEngine.SetReverbWetMix(ReverbWetMix);
+            _audioEngine.SetReverbWetMix(IsReverbEnabled ? ReverbWetMix : 0f);
             _audioEngine.FlushReverbSimulation();
+            SyncQuickReverbSelection();
             RefreshTelemetry();
             StatusMessage = $"Réverbération active : {SelectedReverbPlugin.PluginName} [{SelectedReverbMode}].";
         }
@@ -248,8 +297,71 @@ public sealed partial class AudioSettingsViewModel : ViewModelBase
         SelectedReverbPlugin = targetPlugin;
         SelectedReverbMode = nextMode;
         _audioEngine.SelectReverbPlugin(targetPlugin.PluginId, nextMode);
+        SyncQuickReverbSelection();
         DegradationAlert = decision.AlertMessage ?? "Dégradation gracieuse activée.";
         IsDegradedMode = true;
         return true;
+    }
+
+    private void RebuildQuickReverbOptions()
+    {
+        QuickReverbOptions.Clear();
+        foreach (ReverbPluginDescriptor plugin in ReverbPlugins)
+        {
+            if (string.Equals(plugin.PluginId, "steamaudio", StringComparison.OrdinalIgnoreCase))
+            {
+                if ((plugin.SupportedModesMask & 2u) != 0u)
+                {
+                    QuickReverbOptions.Add(new QuickReverbOption(plugin.PluginId, ReverbMode.Hybrid, "Steam Audio · Hybrid"));
+                }
+                if ((plugin.SupportedModesMask & 1u) != 0u)
+                {
+                    QuickReverbOptions.Add(new QuickReverbOption(plugin.PluginId, ReverbMode.Parametric, "Steam Audio · Parametric"));
+                }
+                if ((plugin.SupportedModesMask & 4u) != 0u)
+                {
+                    QuickReverbOptions.Add(new QuickReverbOption(plugin.PluginId, ReverbMode.Convolution, "Steam Audio · Convolution"));
+                }
+            }
+            else if (string.Equals(plugin.PluginId, "fdn_light", StringComparison.OrdinalIgnoreCase))
+            {
+                QuickReverbOptions.Add(new QuickReverbOption(plugin.PluginId, ReverbMode.Parametric, "FDN Light · Rapide"));
+            }
+            else
+            {
+                if ((plugin.SupportedModesMask & 2u) != 0u)
+                {
+                    QuickReverbOptions.Add(new QuickReverbOption(plugin.PluginId, ReverbMode.Hybrid, $"{plugin.PluginName} · Hybrid"));
+                }
+                if ((plugin.SupportedModesMask & 1u) != 0u)
+                {
+                    QuickReverbOptions.Add(new QuickReverbOption(plugin.PluginId, ReverbMode.Parametric, $"{plugin.PluginName} · Parametric"));
+                }
+                if ((plugin.SupportedModesMask & 4u) != 0u)
+                {
+                    QuickReverbOptions.Add(new QuickReverbOption(plugin.PluginId, ReverbMode.Convolution, $"{plugin.PluginName} · Convolution"));
+                }
+            }
+        }
+    }
+
+    private void SyncQuickReverbSelection()
+    {
+        if (SelectedReverbPlugin is null)
+        {
+            return;
+        }
+
+        _suppressQuickReverbSync = true;
+        try
+        {
+            SelectedQuickReverbOption = QuickReverbOptions.FirstOrDefault(o =>
+                string.Equals(o.PluginId, SelectedReverbPlugin.PluginId, StringComparison.OrdinalIgnoreCase) &&
+                o.Mode == SelectedReverbMode);
+        }
+        finally
+        {
+            _suppressQuickReverbSync = false;
+        }
     }
 }

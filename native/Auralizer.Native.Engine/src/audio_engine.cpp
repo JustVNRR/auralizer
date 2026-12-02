@@ -108,6 +108,13 @@ int32_t AudioEngine::initialize(uint32_t sample_rate, uint32_t frame_size)
     pending_write_pos_ = 0;
     reverb_wet_gain_ = 0.0f;
     has_explicit_wet_mix_ = false;
+    has_control_source_pos_ = false;
+    control_source_pos_[0] = 0.0f;
+    control_source_pos_[1] = 1.5f;
+    control_source_pos_[2] = -2.0f;
+    cached_room_center_[0] = 0.0f;
+    cached_room_center_[1] = 1.5f;
+    cached_room_center_[2] = -2.0f;
     active_sofa_path_.clear();
     cached_geometry_ = CachedRoomGeometry{};
 
@@ -551,6 +558,16 @@ int32_t AudioEngine::add_voice_payload(
     payload->py = py;
     payload->pz = pz;
 
+    control_source_pos_[0] = px;
+    control_source_pos_[1] = py;
+    control_source_pos_[2] = pz;
+    has_control_source_pos_ = true;
+    if (control_reverb_ref_.handle != nullptr && control_reverb_ref_.vtable != nullptr &&
+        control_reverb_ref_.vtable->update_source_centroid != nullptr)
+    {
+        control_reverb_ref_.vtable->update_source_centroid(control_reverb_ref_.handle, px, py, pz);
+    }
+
     IPLBinauralEffectSettings effectSettings{};
     effectSettings.hrtf = control_hrtf_ref_;
     if (iplBinauralEffectCreate(
@@ -587,6 +604,16 @@ int32_t AudioEngine::remove_source(uint32_t source_id)
 
 int32_t AudioEngine::set_source_position(uint32_t source_id, float px, float py, float pz)
 {
+    control_source_pos_[0] = px;
+    control_source_pos_[1] = py;
+    control_source_pos_[2] = pz;
+    has_control_source_pos_ = true;
+    if (control_reverb_ref_.handle != nullptr && control_reverb_ref_.vtable != nullptr &&
+        control_reverb_ref_.vtable->update_source_centroid != nullptr)
+    {
+        control_reverb_ref_.vtable->update_source_centroid(control_reverb_ref_.handle, px, py, pz);
+    }
+
     AudioCommand cmd{};
     cmd.type = CommandType::SetVoicePosition;
     cmd.source_id = source_id;
@@ -730,6 +757,12 @@ int32_t AudioEngine::create_reverb_binding(
         plugin.vtable->set_geometry(handle, &geomView);
     }
 
+    if (plugin.vtable->update_source_centroid != nullptr)
+    {
+        const float* src = has_control_source_pos_ ? control_source_pos_ : cached_room_center_;
+        plugin.vtable->update_source_centroid(handle, src[0], src[1], src[2]);
+    }
+
     out_binding.vtable = plugin.vtable;
     out_binding.handle = handle;
     return 0;
@@ -826,11 +859,42 @@ int32_t AudioEngine::set_room_geometry(const AuralizerReverbGeometry* geometry)
     cached_geometry_.room_surface_area_m2 = geometry->room_surface_area_m2;
     cached_geometry_.valid = true;
 
+    if (geometry->vertex_count > 0u)
+    {
+        float minX = geometry->vertices_xyz[0];
+        float minY = geometry->vertices_xyz[1];
+        float minZ = geometry->vertices_xyz[2];
+        float maxX = minX;
+        float maxY = minY;
+        float maxZ = minZ;
+        for (uint32_t i = 1u; i < geometry->vertex_count; ++i)
+        {
+            const float x = geometry->vertices_xyz[i * 3u];
+            const float y = geometry->vertices_xyz[i * 3u + 1u];
+            const float z = geometry->vertices_xyz[i * 3u + 2u];
+            minX = std::min(minX, x);
+            minY = std::min(minY, y);
+            minZ = std::min(minZ, z);
+            maxX = std::max(maxX, x);
+            maxY = std::max(maxY, y);
+            maxZ = std::max(maxZ, z);
+        }
+        cached_room_center_[0] = 0.5f * (minX + maxX);
+        cached_room_center_[1] = std::clamp(minY + 1.5f, minY, maxY);
+        cached_room_center_[2] = 0.5f * (minZ + maxZ);
+        if (!has_control_source_pos_)
+        {
+            control_source_pos_[0] = cached_room_center_[0];
+            control_source_pos_[1] = cached_room_center_[1];
+            control_source_pos_[2] = cached_room_center_[2];
+        }
+    }
+
     if (!has_explicit_wet_mix_)
     {
         AudioCommand wetCmd{};
         wetCmd.type = CommandType::SetReverbWetMix;
-        wetCmd.v0 = 0.35f;
+        wetCmd.v0 = 0.50f;
         enqueue_command(wetCmd);
     }
 
@@ -838,7 +902,16 @@ int32_t AudioEngine::set_room_geometry(const AuralizerReverbGeometry* geometry)
         control_reverb_ref_.vtable->set_geometry != nullptr)
     {
         const AuralizerReverbGeometry view = build_cached_geometry_view();
-        return control_reverb_ref_.vtable->set_geometry(control_reverb_ref_.handle, &view);
+        const int32_t status = control_reverb_ref_.vtable->set_geometry(control_reverb_ref_.handle, &view);
+        if (control_reverb_ref_.vtable->update_source_centroid != nullptr)
+        {
+            control_reverb_ref_.vtable->update_source_centroid(
+                control_reverb_ref_.handle,
+                control_source_pos_[0],
+                control_source_pos_[1],
+                control_source_pos_[2]);
+        }
+        return status;
     }
 
     return 0;
@@ -1037,6 +1110,7 @@ void AudioEngine::process_commands()
                     existing->pz = cmd.voice_payload->pz;
                     existing->target_gain = 1.0f;
                     existing->smoothed_gain = 0.0f;
+                    existing->smoothed_reverb_gain = 0.0f;
                     existing->is_playing = concert_playing_;
                     break;
                 }
@@ -1054,6 +1128,7 @@ void AudioEngine::process_commands()
                         slot.pz = cmd.voice_payload->pz;
                         slot.target_gain = 1.0f;
                         slot.smoothed_gain = 0.0f;
+                        slot.smoothed_reverb_gain = 0.0f;
                         slot.active = true;
                         slot.is_playing = concert_playing_;
                         slot.is_muted = false;
@@ -1200,6 +1275,7 @@ void AudioEngine::process_commands()
                         slot.is_playing = false;
                         slot.cursor = 0;
                         slot.smoothed_gain = 0.0f;
+                        slot.smoothed_reverb_gain = 0.0f;
                         if (slot.payload != nullptr && slot.payload->binaural_effect != nullptr)
                         {
                             iplBinauralEffectReset(slot.payload->binaural_effect);
@@ -1321,10 +1397,11 @@ void AudioEngine::render_internal_block()
                 }
             }
 
+            const float reverbTargetGain = slot.target_gain / std::sqrt(std::max(1.0f, dist));
             slot.smoothed_gain += (desiredGain - slot.smoothed_gain) * smoothingCoeff;
-            const float attenuatedSample = s * slot.smoothed_gain;
-            mono_scratch_[i] = attenuatedSample;
-            reverb_send_mono_[i] += attenuatedSample;
+            slot.smoothed_reverb_gain += (reverbTargetGain - slot.smoothed_reverb_gain) * smoothingCoeff;
+            mono_scratch_[i] = s * slot.smoothed_gain;
+            reverb_send_mono_[i] += s * slot.smoothed_reverb_gain;
         }
 
         const IPLVector3 relDir = iplCalculateRelativeDirection(

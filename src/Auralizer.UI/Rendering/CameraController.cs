@@ -16,7 +16,7 @@ public sealed class CameraController
     public const float MinOrbitDistance = 1.5f;
     public const float MaxOrbitDistance = 180f;
 
-    public CameraMode Mode { get; set; } = CameraMode.Orbit;
+    public CameraMode Mode { get; set; } = CameraMode.FirstPerson;
 
     public Vector3 ListenerPosition { get; set; } = new(0f, 1.7f, 3f);
 
@@ -56,8 +56,10 @@ public sealed class CameraController
         }
 
         Vector3 center = new(bounds.Center.X, bounds.Center.Y, bounds.Center.Z);
-        float maxY = bounds.Max.Y > bounds.Min.Y + 0.5f ? bounds.Max.Y - 0.25f : bounds.Min.Y + 1.7f;
-        float earY = Math.Clamp(bounds.Min.Y + 1.7f, bounds.Min.Y + 0.3f, maxY);
+        float floorY = bounds.Min.Y < 0f && bounds.Max.Y > 3.0f ? 0f : bounds.Min.Y;
+        float defaultEarOffset = size.Y > 8.0f ? 2.5f : 1.7f;
+        float maxY = bounds.Max.Y > floorY + 0.5f ? bounds.Max.Y - 0.25f : floorY + 1.7f;
+        float earY = Math.Clamp(floorY + defaultEarOffset, floorY + 0.3f, maxY);
         float backOffset = Math.Clamp(size.Z * 0.22f, 0.5f, 6f);
         Vector3 listenerStart = new(center.X, earY, Math.Clamp(center.Z + backOffset, bounds.Min.Z + 0.4f, bounds.Max.Z - 0.4f));
 

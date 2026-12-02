@@ -40,15 +40,15 @@
           </StackPanel>
 
           <ListBox Grid.Row="1" SelectedIndex="{Binding SelectedSectionIndex}">
-            <ListBoxItem Content="Utilisateurs &amp; HRTF" Padding="10,8" />
+            <ListBoxItem Content="Studio 3D (Écoute)" Padding="10,8" />
             <ListBoxItem Content="Salles d'écoute" Padding="10,8" />
             <ListBoxItem Content="Sources anéchoïques" Padding="10,8" />
+            <ListBoxItem Content="Utilisateurs &amp; HRTF" Padding="10,8" />
             <ListBoxItem Content="Audio &amp; Réverbération" Padding="10,8" />
-            <ListBoxItem Content="Scène 3D interactive" Padding="10,8" />
           </ListBox>
 
           <StackPanel Grid.Row="2" Spacing="8">
-            <Button Content="Démarrer / Arrêter Audio"
+            <Button Content="{Binding AudioToggleButtonLabel}"
                     Command="{Binding ToggleAudioCommand}"
                     HorizontalAlignment="Stretch"
                     HorizontalContentAlignment="Center"

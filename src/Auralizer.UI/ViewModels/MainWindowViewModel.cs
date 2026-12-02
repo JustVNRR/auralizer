@@ -47,8 +47,18 @@ public sealed partial class MainWindowViewModel : ViewModelBase
             AudioSettings.SelectedReverbMode,
             AudioSettings.ReverbWetMix);
         Scene3D.ExternalContextRestorer = RestoreSceneContextAsync;
+        Scene3D.RoomsPanel = Rooms;
+        Scene3D.AudioPanel = AudioSettings;
 
-        CurrentSectionViewModel = Users;
+        AudioSettings.PropertyChanged += (_, args) =>
+        {
+            if (args.PropertyName == nameof(AudioSettingsViewModel.IsAudioRunning))
+            {
+                OnPropertyChanged(nameof(AudioToggleButtonLabel));
+            }
+        };
+
+        CurrentSectionViewModel = Scene3D;
         EngineSummary = string.Format(
             CultureInfo.InvariantCulture,
             "{0} API v{1} / Reverb ABI v{2}",
@@ -85,6 +95,9 @@ public sealed partial class MainWindowViewModel : ViewModelBase
     [ObservableProperty]
     public partial string ActiveRoomSummary { get; private set; } = "Salle : Aucune";
 
+    public string AudioToggleButtonLabel =>
+        AudioSettings.IsAudioRunning ? "🔊 Audio actif (Arrêter)" : "🔇 Démarrer l'audio";
+
     [ObservableProperty]
     public partial string GlobalStatusMessage { get; private set; } = "Initialisation...";
 
@@ -92,15 +105,15 @@ public sealed partial class MainWindowViewModel : ViewModelBase
     {
         CurrentSectionViewModel = value switch
         {
-            0 => Users,
+            0 => Scene3D,
             1 => Rooms,
             2 => Sources,
-            3 => AudioSettings,
-            4 => Scene3D,
-            _ => Users,
+            3 => Users,
+            4 => AudioSettings,
+            _ => Scene3D,
         };
 
-        if (value == 4)
+        if (value == 0)
         {
             _ = Scene3D.LoadCatalogAsync();
         }
@@ -153,9 +166,31 @@ public sealed partial class MainWindowViewModel : ViewModelBase
                 Users.ActivateProfile(Users.ActiveUser);
             }
 
-            if (Rooms.SelectedRoom is not null)
+            Room? initialRoom = Rooms.Rooms.FirstOrDefault(
+                r => string.Equals(r.Name, "Musikverein", StringComparison.OrdinalIgnoreCase))
+                ?? Rooms.SelectedRoom;
+
+            if (initialRoom is not null)
             {
-                await Rooms.LoadRoomIntoEngineAsync(Rooms.SelectedRoom).ConfigureAwait(true);
+                Rooms.SelectedRoom = initialRoom;
+                await Rooms.LoadRoomIntoEngineAsync(initialRoom).ConfigureAwait(true);
+            }
+
+            if (AudioSettings.SelectedReverbPlugin is not null)
+            {
+                AudioSettings.ApplyReverbSettings();
+            }
+
+            if (!AudioSettings.IsAudioRunning && AudioSettings.OutputDevices.Count > 0)
+            {
+                try
+                {
+                    AudioSettings.StartAudio();
+                }
+                catch (InvalidOperationException)
+                {
+                    // Sortie audio non disponible dans cet environnement (ex. mode headless).
+                }
             }
 
             GlobalStatusMessage = string.Format(

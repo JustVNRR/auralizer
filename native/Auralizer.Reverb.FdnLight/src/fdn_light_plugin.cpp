@@ -364,8 +364,8 @@ int32_t fdn_process_block(
             }
         }
 
-        output_stereo_interleaved[i * 2u] = std::clamp(outLeft * 0.35f, -1.0f, 1.0f);
-        output_stereo_interleaved[i * 2u + 1u] = std::clamp(outRight * 0.35f, -1.0f, 1.0f);
+        output_stereo_interleaved[i * 2u] = std::clamp(outLeft * 0.50f, -1.0f, 1.0f);
+        output_stereo_interleaved[i * 2u + 1u] = std::clamp(outRight * 0.50f, -1.0f, 1.0f);
     }
 
     const auto tEnd = std::chrono::steady_clock::now();
