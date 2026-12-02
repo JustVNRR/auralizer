@@ -217,6 +217,45 @@ public sealed class NativeEngineBridgeTests
         Assert.True(rmsL > 1e-4 && rmsR > 1e-4);
     }
 
+    [Fact]
+    public void ListenerOutsideRoomIsSilentAndInsideRoomIsAudible()
+    {
+        using NativeEngineBridge bridge = new();
+        bridge.Initialize(sampleRate: 48000, frameSize: 512);
+        bridge.SelectReverbPlugin("steamaudio", ReverbMode.Hybrid);
+
+        AcousticRoomGeometry hall = CreateSyntheticHallGeometry(16f, 6f, 16f);
+        AcousticMaterial material = new(
+            Guid.NewGuid(),
+            1,
+            "Plaster",
+            AcousticSpectrum.Uniform(0.10f),
+            AcousticSpectrum.Uniform(0.25f));
+        bridge.SetRoomGeometry(hall, [material]);
+        bridge.SetReverbWetMix(0.5f);
+
+        float[] sine = MakeSineWave(440f, 48000, 8192);
+        bridge.AddSourceFromPcm(1u, sine, 48000, new Vector3D(0f, 1.7f, -2f));
+        bridge.SetSourcePlayback(1u, isPlaying: true, isMuted: false, isSolo: false, loopPlayback: true);
+
+        float[] outBuffer = new float[1024 * 2];
+        bridge.SetListenerTransform(new Transform3D(new Vector3D(0f, 1.7f, 1f), Vector3D.ForwardDefault, Vector3D.UnitY));
+        bridge.RenderOffline(outBuffer, 1024);
+        (double insideL, double insideR) = ComputeLrRms(outBuffer);
+        Assert.True(insideL > 1e-3 && insideR > 1e-3, $"Expected audible output inside room, got L={insideL}, R={insideR}");
+
+        bridge.SetListenerTransform(new Transform3D(new Vector3D(25f, 1.7f, 1f), Vector3D.ForwardDefault, Vector3D.UnitY));
+        bridge.RenderOffline(outBuffer, 1024);
+        bridge.RenderOffline(outBuffer, 1024);
+        (double outsideL, double outsideR) = ComputeLrRms(outBuffer);
+        Assert.True(outsideL < 1e-6 && outsideR < 1e-6, $"Expected silence outside room, got L={outsideL}, R={outsideR}");
+
+        bridge.SetListenerTransform(new Transform3D(new Vector3D(0f, 1.7f, 1f), Vector3D.ForwardDefault, Vector3D.UnitY));
+        bridge.RenderOffline(outBuffer, 1024);
+        (double returnedL, double returnedR) = ComputeLrRms(outBuffer);
+        Assert.True(returnedL > 1e-3 && returnedR > 1e-3, $"Expected audible output after re-entering room, got L={returnedL}, R={returnedR}");
+    }
+
     private static AcousticRoomGeometry CreateSyntheticHallGeometry(float width, float height, float depth)
     {
         float hx = width * 0.5f;

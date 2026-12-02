@@ -1,6 +1,7 @@
 using System.Text;
 using Auralizer.Application.Services;
 using Auralizer.Domain.Entities;
+using Auralizer.Domain.ValueObjects;
 using Auralizer.Infrastructure.Assets;
 using Auralizer.Infrastructure.Persistence;
 using Auralizer.UI.ViewModels;
@@ -76,6 +77,45 @@ public sealed class UsersViewModelTests : IDisposable
 
         await vm.DeleteSelectedUserAsync();
         Assert.Empty(vm.Users);
+    }
+
+    [Fact]
+    public async Task PlayLocalizationTestPositionsSourceRelativeToListenerAndRestoresReverb()
+    {
+        await using AuralizerDbContext db = CreateDb();
+        UserProfileService service = new(new SqliteUserProfileRepository(db), new SofaFileValidator());
+        using FakeAudioEnginePort engine = new();
+        FakeFilePickerService picker = new();
+        UsersViewModel vm = new(service, engine, picker)
+        {
+            ListenerTransformProvider = () => new Transform3D(
+                new Vector3D(20f, 2.5f, -5f),
+                Vector3D.ForwardDefault,
+                Vector3D.UnitY),
+            ActiveRoomBoundsProvider = () => new BoundingBox3D(
+                new Vector3D(10f, 0f, -15f),
+                new Vector3D(30f, 12f, 5f)),
+        };
+        bool restored = false;
+        vm.RestoreReverbSettingsAction = () =>
+        {
+            restored = true;
+            engine.SetReverbWetMix(0.42f);
+        };
+
+        await vm.PlayLocalizationTestAsync();
+
+        Assert.Equal(3, engine.RecordedSourcePositions.Count);
+        Assert.Equal(new Vector3D(18f, 2.5f, -5f), engine.RecordedSourcePositions[0]);
+        Assert.Equal(new Vector3D(20f, 2.5f, -7f), engine.RecordedSourcePositions[1]);
+        Assert.Equal(new Vector3D(22f, 2.5f, -5f), engine.RecordedSourcePositions[2]);
+        Assert.Equal(9990u, engine.LastRemovedSourceId);
+        Assert.True(restored);
+        Assert.True(engine.WetMixHistory.Count >= 2);
+        Assert.Equal(0f, engine.WetMixHistory[0]);
+        Assert.Equal(0.42f, engine.LastWetMix);
+        Assert.False(vm.IsTestingLocalization);
+        Assert.Equal(string.Empty, vm.ErrorMessage);
     }
 
     public void Dispose()

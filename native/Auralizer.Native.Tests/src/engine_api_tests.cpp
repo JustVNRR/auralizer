@@ -600,6 +600,46 @@ public:
         Assert::AreEqual(39u, stats.active_voices);
         Assert::AreEqual(39u, stats.playing_voices);
     }
+
+    TEST_METHOD(ListenerOutsideRoomProducesSilenceAndReEnteringRestoresAudio)
+    {
+        EngineGuard engine;
+        const AuralizerEngineConfig cfg{ 48000u, 512u };
+        Assert::AreEqual(0, auralizer_engine_create(&cfg, &engine.handle));
+        Assert::IsNotNull(engine.handle);
+
+        const auto box = make_box_room(12.0f, 5.0f, 12.0f, 0.15f);
+        const auto geom = to_c_geometry(box);
+        Assert::AreEqual(0, auralizer_engine_select_reverb_plugin(engine.handle, "steamaudio", AURALIZER_REVERB_MODE_HYBRID));
+        Assert::AreEqual(0, auralizer_engine_set_room_geometry(engine.handle, &geom));
+        Assert::AreEqual(0, auralizer_engine_set_reverb_wet_mix(engine.handle, 0.5f));
+
+        const auto sine = make_sine_wave(440.0f, 48000u, 8192u);
+        Assert::AreEqual(0, auralizer_engine_add_source_from_pcm(
+            engine.handle, 1u, sine.data(), sine.size(), 48000u, 0.0f, 1.7f, -2.0f));
+        Assert::AreEqual(0, auralizer_engine_set_source_playback(engine.handle, 1u, 1u, 0u, 0u, 1u));
+
+        Assert::AreEqual(0, auralizer_engine_set_listener_transform(
+            engine.handle, 0.0f, 1.7f, 0.0f, 0.0f, 0.0f, -1.0f, 0.0f, 1.0f, 0.0f));
+        std::vector<float> out(1024u * 2u, 0.0f);
+        Assert::AreEqual(0, auralizer_engine_render_offline(engine.handle, out.data(), 1024u));
+        double rmsL = 0.0, rmsR = 0.0;
+        compute_lr_rms(out, rmsL, rmsR);
+        Assert::IsTrue(rmsL > 1e-3 && rmsR > 1e-3, L"Expected audible sound inside room.");
+
+        Assert::AreEqual(0, auralizer_engine_set_listener_transform(
+            engine.handle, 25.0f, 1.7f, 0.0f, 0.0f, 0.0f, -1.0f, 0.0f, 1.0f, 0.0f));
+        Assert::AreEqual(0, auralizer_engine_render_offline(engine.handle, out.data(), 1024u));
+        Assert::AreEqual(0, auralizer_engine_render_offline(engine.handle, out.data(), 1024u));
+        compute_lr_rms(out, rmsL, rmsR);
+        Assert::IsTrue(rmsL < 1e-6 && rmsR < 1e-6, L"Expected silence once listener exits room.");
+
+        Assert::AreEqual(0, auralizer_engine_set_listener_transform(
+            engine.handle, 0.0f, 1.7f, 0.0f, 0.0f, 0.0f, -1.0f, 0.0f, 1.0f, 0.0f));
+        Assert::AreEqual(0, auralizer_engine_render_offline(engine.handle, out.data(), 1024u));
+        compute_lr_rms(out, rmsL, rmsR);
+        Assert::IsTrue(rmsL > 1e-3 && rmsR > 1e-3, L"Expected audio to resume after re-entering room.");
+    }
 };
 
 } // namespace AuralizerNativeTests

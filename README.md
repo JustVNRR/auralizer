@@ -6,8 +6,8 @@ Auralisateur binaural temps réel moderne pour Windows (**C# / .NET 10** + **C++
 
 ## Fonctionnalités principales
 
-* **Rendu binaural temps réel pur (WASAPI)** via **miniaudio** et **Valve Steam Audio (`libphonon v4.8.1`)**, avec gestion multi-utilisateurs et profils **HRTF `.sofa`** (import personnalisé et catalogue par défaut dont `hrtfGardnerDiff.sofa` ; profils libres **SADIE II** `KEMAR D1` et `Neumann KU100 D2` téléchargeables via `scripts\fetch-hrtf-assets.ps1`).
-* **Salles acoustiques & visuelles glTF 2.0 (`.glb`)** : import, inspection géométrique et métrique (volume $m^3$, surface $m^2$, catalogue matériaux 10 bandes → 3 bandes), plus les 6 salles seedées (`Amphitheater`, `BeauxArts`, `Elmia`, `Musikverein`, `Pleyel`, `Studio`).
+* **Rendu binaural temps réel pur (WASAPI)** via **miniaudio** et **Valve Steam Audio (`libphonon v4.8.1`)**, avec gestion multi-utilisateurs, profils **HRTF `.sofa`** (import personnalisé et catalogue par défaut dont `hrtfGardnerDiff.sofa` ; profils libres **SADIE II** `KEMAR D1` et `Neumann KU100 D2` téléchargeables via `scripts\fetch-hrtf-assets.ps1`) et test de localisation `G / C / D` ancré sur l'auditeur actif (réverbération isolée pendant le test).
+* **Salles acoustiques & visuelles glTF 2.0 (`.glb`)** : import, inspection géométrique et métrique (volume $m^3$, surface $m^2$, catalogue matériaux 10 bandes → 3 bandes), plus les 6 salles seedées (`Amphitheater`, `BeauxArts`, `Elmia`, `Musikverein`, `Pleyel`, `Studio`), avec coupure acoustique automatique (champ direct + réverbération) dès que l'auditeur sort du volume de la salle.
 * **Réverbération modulaire par plugins ABI C chargés dynamiquement (`plugins/reverb/*.dll`)** :
   * **`reverb_steamaudio.dll`** : ray tracing **Intel Embree** (CPU multi-thread optimisé pour architectures hybrides Intel Core Ultra / Panther Lake), encodage **Ambisonics** et décodage binaural — modes sélectionnables à chaud **`Hybrid`** (recommandé temps réel), **`Parametric`** et **`Convolution`**.
   * **`reverb_fdn_light.dll`** : réverbération paramétrique Sabine/Eyring + **FDN 8 canaux** sans dépendance externe (fallback CPU léger / comparaison A/B).

@@ -22,6 +22,10 @@ internal sealed class FakeAudioEnginePort : IAudioEnginePort
 
     public float LastWetMix { get; private set; }
 
+    public List<float> WetMixHistory { get; } = [];
+
+    public List<Vector3D> RecordedSourcePositions { get; } = [];
+
     public uint LastPlayedSourceId { get; private set; }
 
     public uint LastRemovedSourceId { get; private set; }
@@ -86,6 +90,7 @@ internal sealed class FakeAudioEnginePort : IAudioEnginePort
     {
         LastPlayedSourceId = sourceId;
         SourcePositions[sourceId] = position;
+        RecordedSourcePositions.Add(position);
     }
 
     public void AddSourceFromPcm(
@@ -96,6 +101,7 @@ internal sealed class FakeAudioEnginePort : IAudioEnginePort
     {
         LastPlayedSourceId = sourceId;
         SourcePositions[sourceId] = position;
+        RecordedSourcePositions.Add(position);
     }
 
     public void RemoveSource(uint sourceId)
@@ -109,6 +115,7 @@ internal sealed class FakeAudioEnginePort : IAudioEnginePort
     public void SetSourcePosition(uint sourceId, Vector3D position)
     {
         SourcePositions[sourceId] = position;
+        RecordedSourcePositions.Add(position);
     }
 
     public void SetSourceGainDb(uint sourceId, float gainDb)
@@ -145,7 +152,11 @@ internal sealed class FakeAudioEnginePort : IAudioEnginePort
         NextReverbStats = NextReverbStats with { ActiveMode = mode };
     }
 
-    public void SetReverbWetMix(float wetGain) => LastWetMix = wetGain;
+    public void SetReverbWetMix(float wetGain)
+    {
+        LastWetMix = wetGain;
+        WetMixHistory.Add(wetGain);
+    }
 
     public void SetRoomGeometry(AcousticRoomGeometry geometry, IReadOnlyList<AcousticMaterial> materials)
         => LoadedRoomNames.Add(geometry.RoomName);

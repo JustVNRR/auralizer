@@ -59,6 +59,93 @@ float db_to_linear(float gain_db) noexcept
     return std::pow(10.0f, clamped / 20.0f);
 }
 
+bool ray_hits_triangle(
+    const IPLVector3& origin,
+    const IPLVector3& dir,
+    const RoomTriangle& tri) noexcept
+{
+    const float e1x = tri.v1.x - tri.v0.x;
+    const float e1y = tri.v1.y - tri.v0.y;
+    const float e1z = tri.v1.z - tri.v0.z;
+    const float e2x = tri.v2.x - tri.v0.x;
+    const float e2y = tri.v2.y - tri.v0.y;
+    const float e2z = tri.v2.z - tri.v0.z;
+
+    const float px = dir.y * e2z - dir.z * e2y;
+    const float py = dir.z * e2x - dir.x * e2z;
+    const float pz = dir.x * e2y - dir.y * e2x;
+
+    const float det = e1x * px + e1y * py + e1z * pz;
+    if (std::fabs(det) < 1e-8f)
+    {
+        return false;
+    }
+
+    const float invDet = 1.0f / det;
+    const float tx = origin.x - tri.v0.x;
+    const float ty = origin.y - tri.v0.y;
+    const float tz = origin.z - tri.v0.z;
+
+    const float u = (tx * px + ty * py + tz * pz) * invDet;
+    if (u < 0.0f || u > 1.0f)
+    {
+        return false;
+    }
+
+    const float qx = ty * e1z - tz * e1y;
+    const float qy = tz * e1x - tx * e1z;
+    const float qz = tx * e1y - ty * e1x;
+
+    const float v = (dir.x * qx + dir.y * qy + dir.z * qz) * invDet;
+    if (v < 0.0f || u + v > 1.0f)
+    {
+        return false;
+    }
+
+    const float t = (e2x * qx + e2y * qy + e2z * qz) * invDet;
+    return t > 1e-4f;
+}
+
+bool is_point_inside_room(const RoomContainmentMesh* mesh, const IPLVector3& point) noexcept
+{
+    if (mesh == nullptr || mesh->triangles.empty())
+    {
+        return true;
+    }
+
+    constexpr float kBoundsEps = 0.02f;
+    if (point.x < mesh->min_bounds.x - kBoundsEps || point.x > mesh->max_bounds.x + kBoundsEps ||
+        point.y < mesh->min_bounds.y - kBoundsEps || point.y > mesh->max_bounds.y + kBoundsEps ||
+        point.z < mesh->min_bounds.z - kBoundsEps || point.z > mesh->max_bounds.z + kBoundsEps)
+    {
+        return false;
+    }
+
+    static constexpr std::array<IPLVector3, 6> kCardinalDirs{{
+        { 1.0f, 0.0f, 0.0f },
+        { -1.0f, 0.0f, 0.0f },
+        { 0.0f, 1.0f, 0.0f },
+        { 0.0f, -1.0f, 0.0f },
+        { 0.0f, 0.0f, 1.0f },
+        { 0.0f, 0.0f, -1.0f },
+    }};
+
+    int hits = 0;
+    for (const auto& dir : kCardinalDirs)
+    {
+        for (const auto& tri : mesh->triangles)
+        {
+            if (ray_hits_triangle(point, dir, tri))
+            {
+                ++hits;
+                break;
+            }
+        }
+    }
+
+    return hits >= 5;
+}
+
 } // namespace
 
 AudioEngine::~AudioEngine()
@@ -117,6 +204,8 @@ int32_t AudioEngine::initialize(uint32_t sample_rate, uint32_t frame_size)
     cached_room_center_[2] = -2.0f;
     active_sofa_path_.clear();
     cached_geometry_ = CachedRoomGeometry{};
+    listener_inside_room_ = true;
+    smoothed_room_gate_ = 1.0f;
 
     plugin_manager_.discover_near_engine();
     if (const auto* preferred = plugin_manager_.find_preferred(); preferred != nullptr)
@@ -174,9 +263,16 @@ void AudioEngine::shutdown()
         {
             cmd.new_reverb.vtable->destroy(cmd.new_reverb.handle);
         }
+        else if (cmd.type == CommandType::SwapRoomMesh)
+        {
+            delete cmd.new_room_mesh;
+        }
     }
 
     drain_retired();
+
+    delete active_room_mesh_;
+    active_room_mesh_ = nullptr;
 
     if (active_reverb_.handle != nullptr && active_reverb_.vtable != nullptr)
     {
@@ -888,6 +984,41 @@ int32_t AudioEngine::set_room_geometry(const AuralizerReverbGeometry* geometry)
             control_source_pos_[1] = cached_room_center_[1];
             control_source_pos_[2] = cached_room_center_[2];
         }
+
+        if (geometry->triangle_count > 0u)
+        {
+            auto* roomMesh = new RoomContainmentMesh();
+            roomMesh->min_bounds = IPLVector3{ minX, minY, minZ };
+            roomMesh->max_bounds = IPLVector3{ maxX, maxY, maxZ };
+            roomMesh->triangles.reserve(geometry->triangle_count);
+            for (uint32_t t = 0u; t < geometry->triangle_count; ++t)
+            {
+                const int32_t i0 = geometry->triangle_indices[t * 3u];
+                const int32_t i1 = geometry->triangle_indices[t * 3u + 1u];
+                const int32_t i2 = geometry->triangle_indices[t * 3u + 2u];
+                if (i0 < 0 || i1 < 0 || i2 < 0 ||
+                    static_cast<uint32_t>(i0) >= geometry->vertex_count ||
+                    static_cast<uint32_t>(i1) >= geometry->vertex_count ||
+                    static_cast<uint32_t>(i2) >= geometry->vertex_count)
+                {
+                    continue;
+                }
+
+                const uint32_t v0 = static_cast<uint32_t>(i0) * 3u;
+                const uint32_t v1 = static_cast<uint32_t>(i1) * 3u;
+                const uint32_t v2 = static_cast<uint32_t>(i2) * 3u;
+                roomMesh->triangles.push_back(RoomTriangle{
+                    IPLVector3{ geometry->vertices_xyz[v0], geometry->vertices_xyz[v0 + 1u], geometry->vertices_xyz[v0 + 2u] },
+                    IPLVector3{ geometry->vertices_xyz[v1], geometry->vertices_xyz[v1 + 1u], geometry->vertices_xyz[v1 + 2u] },
+                    IPLVector3{ geometry->vertices_xyz[v2], geometry->vertices_xyz[v2 + 1u], geometry->vertices_xyz[v2 + 2u] },
+                });
+            }
+
+            AudioCommand meshCmd{};
+            meshCmd.type = CommandType::SwapRoomMesh;
+            meshCmd.new_room_mesh = roomMesh;
+            enqueue_command(meshCmd);
+        }
     }
 
     if (!has_explicit_wet_mix_)
@@ -1011,6 +1142,10 @@ void AudioEngine::drain_retired()
                  item.reverb.handle != nullptr && item.reverb.vtable != nullptr)
         {
             item.reverb.vtable->destroy(item.reverb.handle);
+        }
+        else if (item.kind == RetireItem::Kind::RoomMesh)
+        {
+            delete item.room_mesh;
         }
     }
 }
@@ -1199,6 +1334,8 @@ void AudioEngine::process_commands()
                     IPLVector3{ cmd.v6, cmd.v7, cmd.v8 },
                     IPLVector3{ 0.0f, 1.0f, 0.0f });
 
+                listener_inside_room_ = is_point_inside_room(active_room_mesh_, listener_pos_);
+
                 if (active_reverb_.handle != nullptr && active_reverb_.vtable != nullptr &&
                     active_reverb_.vtable->update_listener != nullptr)
                 {
@@ -1232,6 +1369,19 @@ void AudioEngine::process_commands()
                     retire_queue_.try_push(retired);
                     active_reverb_ = cmd.new_reverb;
                 }
+                break;
+            }
+            case CommandType::SwapRoomMesh:
+            {
+                if (active_room_mesh_ != nullptr)
+                {
+                    RetireItem retired{};
+                    retired.kind = RetireItem::Kind::RoomMesh;
+                    retired.room_mesh = active_room_mesh_;
+                    retire_queue_.try_push(retired);
+                }
+                active_room_mesh_ = cmd.new_room_mesh;
+                listener_inside_room_ = is_point_inside_room(active_room_mesh_, listener_pos_);
                 break;
             }
             case CommandType::SetReverbWetMix:
@@ -1397,7 +1547,8 @@ void AudioEngine::render_internal_block()
                 }
             }
 
-            const float reverbTargetGain = slot.target_gain / std::sqrt(std::max(1.0f, dist));
+            const float roomSendScale = listener_inside_room_ ? 1.0f : 0.0f;
+            const float reverbTargetGain = (slot.target_gain * roomSendScale) / std::sqrt(std::max(1.0f, dist));
             slot.smoothed_gain += (desiredGain - slot.smoothed_gain) * smoothingCoeff;
             slot.smoothed_reverb_gain += (reverbTargetGain - slot.smoothed_reverb_gain) * smoothingCoeff;
             mono_scratch_[i] = s * slot.smoothed_gain;
@@ -1469,10 +1620,19 @@ void AudioEngine::render_internal_block()
         concert_frame_cursor_ += frame_size_;
     }
 
+    const float roomGateTarget = listener_inside_room_ ? 1.0f : 0.0f;
     for (uint32_t i = 0; i < frame_size_; ++i)
     {
-        const float l = std::isfinite(mix_left_[i]) ? std::tanh(mix_left_[i]) : 0.0f;
-        const float r = std::isfinite(mix_right_[i]) ? std::tanh(mix_right_[i]) : 0.0f;
+        smoothed_room_gate_ += (roomGateTarget - smoothed_room_gate_) * 0.02f;
+        if (!listener_inside_room_ && smoothed_room_gate_ < 1e-5f)
+        {
+            smoothed_room_gate_ = 0.0f;
+        }
+
+        const float rawL = mix_left_[i] * smoothed_room_gate_;
+        const float rawR = mix_right_[i] * smoothed_room_gate_;
+        const float l = std::isfinite(rawL) ? std::tanh(rawL) : 0.0f;
+        const float r = std::isfinite(rawR) ? std::tanh(rawR) : 0.0f;
         pending_stereo_[i * 2u] = l;
         pending_stereo_[i * 2u + 1u] = r;
     }

@@ -49,6 +49,20 @@ public sealed partial class MainWindowViewModel : ViewModelBase
         Scene3D.ExternalContextRestorer = RestoreSceneContextAsync;
         Scene3D.RoomsPanel = Rooms;
         Scene3D.AudioPanel = AudioSettings;
+        Users.ListenerTransformProvider = () => Scene3D.Camera.GetListenerTransform();
+        Users.ActiveRoomBoundsProvider = () => Scene3D.ActiveRoomMesh?.Bounds;
+        Users.RestoreReverbSettingsAction = () =>
+        {
+            if (AudioSettings.SelectedReverbPlugin is not null)
+            {
+                AudioSettings.ApplyReverbSettings();
+            }
+            else
+            {
+                _audioEngine.SetReverbWetMix(AudioSettings.IsReverbEnabled ? AudioSettings.ReverbWetMix : 0f);
+            }
+        };
+        Sources.ListenerTransformProvider = () => Scene3D.Camera.GetListenerTransform();
 
         AudioSettings.PropertyChanged += (_, args) =>
         {

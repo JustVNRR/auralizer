@@ -71,6 +71,8 @@ public sealed partial class SourcesViewModel : ViewModelBase
     [ObservableProperty]
     public partial bool IsPreviewing { get; private set; }
 
+    public Func<Transform3D>? ListenerTransformProvider { get; set; }
+
     partial void OnSearchQueryChanged(string value) => ApplyFilters();
 
     partial void OnSelectedWorkGroupChanged(string value) => ApplyFilters();
@@ -244,10 +246,12 @@ public sealed partial class SourcesViewModel : ViewModelBase
 
         try
         {
+            Transform3D listener = (ListenerTransformProvider?.Invoke() ?? Transform3D.DefaultListener).Normalized();
+            Vector3D previewPos = listener.Position + (listener.Forward * 2.0f);
             _audioEngine.AddSourceFromWav(
                 PreviewVoiceId,
                 SelectedSource.AudioFilePath,
-                new Vector3D(0f, 1.7f, -2f));
+                previewPos);
             _audioEngine.SetSourcePlayback(
                 PreviewVoiceId,
                 isPlaying: true,

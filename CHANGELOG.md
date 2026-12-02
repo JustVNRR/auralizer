@@ -13,6 +13,8 @@ Le format repose sur [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), e
   - `Ctrl + ←` / `Ctrl + →` pour tourner la tête à gauche / droite et `Ctrl + ↑` / `Ctrl + ↓` pour lever / baisser la tête (`ApplyKeyboardRotation`).
 
 ### Corrigé
+- **Silence acoustique hors salle (`audio_engine.cpp`, `BoundingBox3D`)** : détection géométrique d'appartenance à la salle par lancer de 6 rayons orthogonaux (`RoomContainmentMesh`, transition *lock-free*) et atténuation douce vers zéro (champ direct + envoi et mix réverbération) dès que l'auditeur sort du volume de la salle.
+- **Test de localisation HRTF et pré-écoute (`UsersViewModel`, `SourcesViewModel`, `MainWindowViewModel`)** : ancrage relatif à la position et à l'orientation actives de l'auditeur (Gauche `-2 m`, Avant `+2 m`, Droite `+2 m`), signal multi-harmonique (`440/880/1760/3520 Hz`), coupure temporaire de la réverbération avec restauration à la fin du test et recentrage temporaire si l'auditeur se trouve hors salle pendant `Test G / C / D`.
 - **Viewport 3D (`SceneViewportControl`)** : implémentation de `ICustomHitTest` et d'un `Render` transparent pour corriger le *hit-testing* Avalonia 12 (clics, glissés, molette et focus clavier), prise de focus automatique à l'affichage, et rotation de caméra au clic gauche glissé dans le vide.
 - **Moteur audio & plugins de réverbération (`audio_engine.cpp`, `steamaudio_reverb_plugin.cpp`, `fdn_light_plugin.cpp`)** : suppression de la double atténuation en distance (`1 / sqrt(distance)` pour l'envoi réverb), préservation de la position de source lors des changements de plugin/mode, calibrage de `Steam Audio · Hybrid` (transition `0.25 s`, normalisation de queue dans les grandes salles, durée `3.0 s` / 12 rebonds, fallback Eyring pour l'affichage $RT_{60}$) et de `FDN Light` (gain `0.50`).
 - **Géométrie & cadrage des salles (`SharpGltfRoomGeometryLoader`, `CameraController`)** : correction de l'estimation de volume des `.glb` à normales mixtes et hauteur d'écoute ajustée dans les salles avec sous-sol (`Pleyel`, `BeauxArts`).
@@ -21,7 +23,7 @@ Le format repose sur [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), e
 - **Interface Studio 3D simplifiée** : ouverture directe sur `Studio 3D (Écoute)` en mode `1re pers.` par défaut avec `Musikverein` chargée, démarrage automatique WASAPI, barre directe **Salle / Réverb ON-OFF / Mode / Niveau / RT60** dans la vue 3D, et lecture immédiate sur `+ Placer` et `Charger concert`.
 
 ### Tests
-- `Auralizer.Native.Tests` (10/10) et `Auralizer.Tests` (48/48), dont `SceneViewportReceivesMouseDragWheelAndKeyboardInput`, `SceneViewportSupportsArrowShiftAndCtrlNavigation` et `AllReverbModesProduceAudibleTailAfterHotSwapOnHallGeometry`.
+- `Auralizer.Native.Tests` (11/11) et `Auralizer.Tests` (50/50), dont `ListenerOutsideRoomProducesSilenceAndReEnteringRestoresAudio`, `ListenerOutsideRoomIsSilentAndInsideRoomIsAudible`, `PlayLocalizationTestPositionsSourceRelativeToListenerAndRestoresReverb`, `SceneViewportReceivesMouseDragWheelAndKeyboardInput`, `SceneViewportSupportsArrowShiftAndCtrlNavigation` et `AllReverbModesProduceAudibleTailAfterHotSwapOnHallGeometry`.
 
 ## [1.0.0] - 2026-12-02 — Sprint 7 : Performance 39 sources, dégradation gracieuse, sécurité CodeQL, packaging Windows et documentation
 

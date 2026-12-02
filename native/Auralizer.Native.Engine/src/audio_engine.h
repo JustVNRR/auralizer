@@ -50,6 +50,20 @@ struct CachedRoomGeometry
     bool valid = false;
 };
 
+struct RoomTriangle
+{
+    IPLVector3 v0{};
+    IPLVector3 v1{};
+    IPLVector3 v2{};
+};
+
+struct RoomContainmentMesh
+{
+    IPLVector3 min_bounds{};
+    IPLVector3 max_bounds{};
+    std::vector<RoomTriangle> triangles;
+};
+
 struct VoiceSlot
 {
     VoicePayload* payload = nullptr;
@@ -78,6 +92,7 @@ enum class CommandType : uint8_t
     SetListenerTransform,
     SwapHrtf,
     SwapReverb,
+    SwapRoomMesh,
     SetReverbWetMix,
     ConcertPlay,
     ConcertPause,
@@ -92,6 +107,7 @@ struct AudioCommand
     VoicePayload* voice_payload = nullptr;
     IPLHRTF new_hrtf = nullptr;
     ReverbBinding new_reverb{};
+    RoomContainmentMesh* new_room_mesh = nullptr;
     float v0 = 0.0f;
     float v1 = 0.0f;
     float v2 = 0.0f;
@@ -112,12 +128,14 @@ struct RetireItem
         Voice = 0,
         Hrtf,
         Reverb,
+        RoomMesh,
     };
 
     Kind kind = Kind::Voice;
     VoicePayload* voice_payload = nullptr;
     IPLHRTF hrtf = nullptr;
     ReverbBinding reverb{};
+    RoomContainmentMesh* room_mesh = nullptr;
 };
 
 class AudioEngine
@@ -240,6 +258,9 @@ private:
     IPLVector3 listener_pos_{ 0.0f, 1.7f, 0.0f };
     IPLVector3 listener_ahead_{ 0.0f, 0.0f, -1.0f };
     IPLVector3 listener_up_{ 0.0f, 1.0f, 0.0f };
+    RoomContainmentMesh* active_room_mesh_ = nullptr;
+    bool listener_inside_room_ = true;
+    float smoothed_room_gate_ = 1.0f;
     float reverb_wet_gain_ = 0.0f;
 
     std::vector<float> mono_scratch_;

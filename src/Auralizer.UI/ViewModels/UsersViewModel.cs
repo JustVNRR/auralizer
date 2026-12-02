@@ -56,6 +56,12 @@ public sealed partial class UsersViewModel : ViewModelBase
     [ObservableProperty]
     public partial bool IsTestingLocalization { get; private set; }
 
+    public Func<Transform3D>? ListenerTransformProvider { get; set; }
+
+    public Func<BoundingBox3D?>? ActiveRoomBoundsProvider { get; set; }
+
+    public Action? RestoreReverbSettingsAction { get; set; }
+
     public event Action<UserProfile>? ActiveUserChanged;
 
     partial void OnSelectedUserChanged(UserProfile? value)
@@ -224,6 +230,10 @@ public sealed partial class UsersViewModel : ViewModelBase
 
         ClearMessages();
         IsTestingLocalization = true;
+        Transform3D originalListener = (ListenerTransformProvider?.Invoke() ?? Transform3D.DefaultListener).Normalized();
+        bool temporarilyMovedListener = false;
+        bool reverbTemporarilyMuted = false;
+        bool voiceAdded = false;
         try
         {
             const uint sampleRate = 48000;
@@ -241,14 +251,50 @@ public sealed partial class UsersViewModel : ViewModelBase
                     env = (totalSamples - i) / 960f;
                 }
 
-                signal[i] = 0.3f * env * MathF.Sin(MathF.Tau * 440f * i / sampleRate);
+                // Signal multi-harmonique (440/880/1760/3520 Hz) pour solliciter ILD, ITD et encoches HRTF.
+                float phase = MathF.Tau * 440f * i / sampleRate;
+                float wave = (0.50f * MathF.Sin(phase))
+                    + (0.25f * MathF.Sin(2f * phase))
+                    + (0.15f * MathF.Sin(4f * phase))
+                    + (0.10f * MathF.Sin(8f * phase));
+                signal[i] = 0.35f * env * wave;
             }
+
+            Vector3D forward = originalListener.Forward;
+            Vector3D up = originalListener.Up;
+            Vector3D right = Vector3D.Cross(forward, up).Normalize();
+            if (right.Length() < 1e-4f)
+            {
+                right = new Vector3D(1f, 0f, 0f);
+            }
+
+            Transform3D activeListener = originalListener;
+            BoundingBox3D? roomBounds = ActiveRoomBoundsProvider?.Invoke();
+            if (roomBounds is { } bounds && bounds.Size.Length() > 1e-3f && !bounds.Contains(originalListener.Position))
+            {
+                float safeY = Math.Clamp(bounds.Min.Y + 1.7f, bounds.Min.Y, bounds.Max.Y);
+                activeListener = new Transform3D(
+                    new Vector3D(bounds.Center.X, safeY, bounds.Center.Z),
+                    forward,
+                    up);
+                _audioEngine.SetListenerTransform(activeListener);
+                temporarilyMovedListener = true;
+            }
+
+            Vector3D origin = activeListener.Position;
+            Vector3D leftPos = origin - (right * 2.0f);
+            Vector3D centerPos = origin + (forward * 2.0f);
+            Vector3D rightPos = origin + (right * 2.0f);
+
+            _audioEngine.SetReverbWetMix(0f);
+            reverbTemporarilyMuted = true;
 
             _audioEngine.AddSourceFromPcm(
                 LocalizationTestVoiceId,
                 signal,
                 sampleRate,
-                new Vector3D(-2.5f, 1.7f, -1f));
+                leftPos);
+            voiceAdded = true;
             _audioEngine.SetSourcePlayback(
                 LocalizationTestVoiceId,
                 isPlaying: true,
@@ -258,12 +304,13 @@ public sealed partial class UsersViewModel : ViewModelBase
 
             StatusMessage = "Test HRTF : Gauche -> Centre -> Droite...";
             await Task.Delay(400).ConfigureAwait(true);
-            _audioEngine.SetSourcePosition(LocalizationTestVoiceId, new Vector3D(0f, 1.7f, -2.5f));
+            _audioEngine.SetSourcePosition(LocalizationTestVoiceId, centerPos);
             await Task.Delay(400).ConfigureAwait(true);
-            _audioEngine.SetSourcePosition(LocalizationTestVoiceId, new Vector3D(2.5f, 1.7f, -1f));
+            _audioEngine.SetSourcePosition(LocalizationTestVoiceId, rightPos);
             await Task.Delay(450).ConfigureAwait(true);
 
             _audioEngine.RemoveSource(LocalizationTestVoiceId);
+            voiceAdded = false;
             StatusMessage = "Test de localisation terminé.";
         }
         catch (InvalidOperationException ex)
@@ -272,6 +319,27 @@ public sealed partial class UsersViewModel : ViewModelBase
         }
         finally
         {
+            if (voiceAdded)
+            {
+                try
+                {
+                    _audioEngine.RemoveSource(LocalizationTestVoiceId);
+                }
+                catch (InvalidOperationException)
+                {
+                }
+            }
+
+            if (temporarilyMovedListener)
+            {
+                _audioEngine.SetListenerTransform(originalListener);
+            }
+
+            if (reverbTemporarilyMuted)
+            {
+                RestoreReverbSettingsAction?.Invoke();
+            }
+
             IsTestingLocalization = false;
         }
     }

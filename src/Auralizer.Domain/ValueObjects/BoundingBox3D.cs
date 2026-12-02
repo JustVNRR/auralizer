@@ -11,6 +11,11 @@ public readonly record struct BoundingBox3D(Vector3D Min, Vector3D Max)
 
     public Vector3D Center => (Min + Max) * 0.5f;
 
+    public bool Contains(Vector3D point)
+        => point.X >= Min.X && point.X <= Max.X &&
+           point.Y >= Min.Y && point.Y <= Max.Y &&
+           point.Z >= Min.Z && point.Z <= Max.Z;
+
     public float BoxVolume
     {
         get
