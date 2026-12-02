@@ -34,6 +34,8 @@ public sealed class CameraController
 
     public float MoveSpeedMetersPerSecond { get; set; } = 4.5f;
 
+    public float TurnSpeedRadiansPerSecond { get; set; } = 1.6f;
+
     public float FieldOfViewRadians { get; set; } = MathF.PI / 3f;
 
     public float NearPlane { get; set; } = 0.1f;
@@ -103,6 +105,31 @@ public sealed class CameraController
         if (Mode == CameraMode.Orbit)
         {
             OrbitTarget += new Vector3(delta.X, 0f, delta.Z);
+        }
+
+        return true;
+    }
+
+    public bool ApplyKeyboardRotation(float turnRightInput, float pitchUpInput, float deltaSeconds)
+    {
+        if (deltaSeconds <= 0f ||
+            (MathF.Abs(turnRightInput) < 1e-4f && MathF.Abs(pitchUpInput) < 1e-4f))
+        {
+            return false;
+        }
+
+        float yawDelta = turnRightInput * TurnSpeedRadiansPerSecond * deltaSeconds;
+        float pitchDelta = pitchUpInput * TurnSpeedRadiansPerSecond * deltaSeconds;
+
+        if (Mode == CameraMode.FirstPerson)
+        {
+            YawRadians -= yawDelta;
+            PitchRadians = Math.Clamp(PitchRadians + pitchDelta, MinPitchRadians, MaxPitchRadians);
+        }
+        else
+        {
+            OrbitYawRadians -= yawDelta;
+            OrbitPitchRadians = Math.Clamp(OrbitPitchRadians + pitchDelta, MinPitchRadians, MaxPitchRadians);
         }
 
         return true;

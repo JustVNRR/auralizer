@@ -124,7 +124,7 @@
                 <Run Text="{Binding ListenerYawDeg, StringFormat={}{0:F0}}" />
                 <Run Text="°" />
               </TextBlock>
-              <TextBlock Text="ZQSD ou Flèches : déplacer · Espace ou E : monter · Ctrl ou C : descendre · Clic gauche ou droit : tourner · Molette : zoom"
+              <TextBlock Text="Flèches / ZQSD : déplacer · Maj+↑/↓ : monter/descendre · Ctrl+Flèches ou Clic : tourner la tête · Molette : zoom/hauteur"
                          FontSize="10" Foreground="#94A3B8" />
             </StackPanel>
           </Border>

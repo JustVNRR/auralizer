@@ -67,13 +67,14 @@ auralizer/
 
 | Action | Raccourci |
 | :--- | :--- |
-| Déplacer l'auditeur (1re personne / cible Orbite) | `Z`/`Q`/`S`/`D` ou `W`/`A`/`S`/`D` ou Flèches |
-| Monter / Descendre en altitude (ou hauteur d'oreille) | `Espace` / `E` et `Ctrl` / `C` |
-| Accélérer le déplacement ($\times 2{,}5$) | `Shift` |
-| Pivoter le regard / Orbite | Maintenir **clic droit** + déplacer la souris |
+| Avancer / Reculer / Gauche / Droite (1re pers. / cible Orbite) | `↑`/`↓`/`←`/`→` ou `Z`/`Q`/`S`/`D` ou `W`/`A`/`S`/`D` |
+| Monter / Descendre en altitude | `Maj + ↑` / `Maj + ↓` (ou `Espace` / `E` et `C`) |
+| Tourner la tête à gauche / droite (`1re pers.`) | `Ctrl + ←` / `Ctrl + →` ou **clic gauche/droit** + glisser |
+| Lever / Baisser la tête (`1re pers.`) | `Ctrl + ↑` / `Ctrl + ↓` ou **clic gauche/droit** + glisser |
+| Accélérer le déplacement latéral / ZQSD ($\times 2{,}5$) | `Shift` (`Maj`) |
 | Panoramique cible (mode Orbite) | Maintenir **clic milieu** + déplacer la souris |
 | Zoom Orbite / Ajuster hauteur d'oreille (1re personne) | **Molette souris** |
-| Sélectionner / déplacer une source au sol ou par axe `(X, Y, Z)` | **Clic gauche** puis glisser sur le gizmo ou le plan |
+| Sélectionner / déplacer une source au sol ou par axe `(X, Y, Z)` | **Clic gauche** sur la source puis glisser sur le gizmo ou le plan |
 | Supprimer la source sélectionnée | `Suppr` (`Delete`) |
 
 ---

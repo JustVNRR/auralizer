@@ -34,6 +34,7 @@ public sealed class SceneViewportControl : OpenGlControlBase, ICustomHitTest, ID
     private readonly HashSet<Key> _pressedKeys = [];
     private readonly Stopwatch _frameClock = Stopwatch.StartNew();
 
+    private KeyModifiers _activeModifiers = KeyModifiers.None;
     private DispatcherTimer? _moveTimer;
     private TimeSpan _lastTickTime;
     private Scene3DViewModel? _subscribedVm;
@@ -195,6 +196,8 @@ public sealed class SceneViewportControl : OpenGlControlBase, ICustomHitTest, ID
         ArgumentNullException.ThrowIfNull(e);
         base.OnKeyDown(e);
 
+        _activeModifiers = e.KeyModifiers;
+
         if (e.Key == Key.Delete && SceneViewModel is { SelectedPlacedSource: not null } vm)
         {
             vm.RemoveSelectedSource();
@@ -214,6 +217,8 @@ public sealed class SceneViewportControl : OpenGlControlBase, ICustomHitTest, ID
         ArgumentNullException.ThrowIfNull(e);
         base.OnKeyUp(e);
 
+        _activeModifiers = e.KeyModifiers;
+
         if (_pressedKeys.Remove(e.Key))
         {
             e.Handled = true;
@@ -224,6 +229,7 @@ public sealed class SceneViewportControl : OpenGlControlBase, ICustomHitTest, ID
     {
         base.OnLostFocus(e);
         _pressedKeys.Clear();
+        _activeModifiers = KeyModifiers.None;
     }
 
     protected override void OnPointerPressed(PointerPressedEventArgs e)
@@ -440,23 +446,99 @@ public sealed class SceneViewportControl : OpenGlControlBase, ICustomHitTest, ID
         float forward = 0f;
         float right = 0f;
         float vertical = 0f;
+        float turnRight = 0f;
+        float pitchUp = 0f;
 
-        if (_pressedKeys.Contains(Key.W) || _pressedKeys.Contains(Key.Z) || _pressedKeys.Contains(Key.Up))
+        bool ctrlHeld = _pressedKeys.Contains(Key.LeftCtrl) ||
+                        _pressedKeys.Contains(Key.RightCtrl) ||
+                        _activeModifiers.HasFlag(KeyModifiers.Control);
+        bool shiftHeld = _pressedKeys.Contains(Key.LeftShift) ||
+                         _pressedKeys.Contains(Key.RightShift) ||
+                         _activeModifiers.HasFlag(KeyModifiers.Shift);
+
+        if (ctrlHeld)
+        {
+            if (_pressedKeys.Contains(Key.Right))
+            {
+                turnRight += 1f;
+            }
+
+            if (_pressedKeys.Contains(Key.Left))
+            {
+                turnRight -= 1f;
+            }
+
+            if (_pressedKeys.Contains(Key.Up))
+            {
+                pitchUp += 1f;
+            }
+
+            if (_pressedKeys.Contains(Key.Down))
+            {
+                pitchUp -= 1f;
+            }
+        }
+        else if (shiftHeld)
+        {
+            if (_pressedKeys.Contains(Key.Up))
+            {
+                vertical += 1f;
+            }
+
+            if (_pressedKeys.Contains(Key.Down))
+            {
+                vertical -= 1f;
+            }
+
+            if (_pressedKeys.Contains(Key.Right))
+            {
+                right += 1f;
+            }
+
+            if (_pressedKeys.Contains(Key.Left))
+            {
+                right -= 1f;
+            }
+        }
+        else
+        {
+            if (_pressedKeys.Contains(Key.Up))
+            {
+                forward += 1f;
+            }
+
+            if (_pressedKeys.Contains(Key.Down))
+            {
+                forward -= 1f;
+            }
+
+            if (_pressedKeys.Contains(Key.Right))
+            {
+                right += 1f;
+            }
+
+            if (_pressedKeys.Contains(Key.Left))
+            {
+                right -= 1f;
+            }
+        }
+
+        if (_pressedKeys.Contains(Key.W) || _pressedKeys.Contains(Key.Z))
         {
             forward += 1f;
         }
 
-        if (_pressedKeys.Contains(Key.S) || _pressedKeys.Contains(Key.Down))
+        if (_pressedKeys.Contains(Key.S))
         {
             forward -= 1f;
         }
 
-        if (_pressedKeys.Contains(Key.D) || _pressedKeys.Contains(Key.Right))
+        if (_pressedKeys.Contains(Key.D))
         {
             right += 1f;
         }
 
-        if (_pressedKeys.Contains(Key.A) || _pressedKeys.Contains(Key.Q) || _pressedKeys.Contains(Key.Left))
+        if (_pressedKeys.Contains(Key.A) || _pressedKeys.Contains(Key.Q))
         {
             right -= 1f;
         }
@@ -466,13 +548,15 @@ public sealed class SceneViewportControl : OpenGlControlBase, ICustomHitTest, ID
             vertical += 1f;
         }
 
-        if (_pressedKeys.Contains(Key.LeftCtrl) || _pressedKeys.Contains(Key.RightCtrl) || _pressedKeys.Contains(Key.C))
+        if (_pressedKeys.Contains(Key.C))
         {
             vertical -= 1f;
         }
 
-        bool sprint = _pressedKeys.Contains(Key.LeftShift) || _pressedKeys.Contains(Key.RightShift);
-        if (vm.Camera.ApplyKeyboardMovement(forward, right, vertical, dt, sprint))
+        bool sprint = shiftHeld && !ctrlHeld && !(_pressedKeys.Contains(Key.Up) || _pressedKeys.Contains(Key.Down));
+        bool moved = vm.Camera.ApplyKeyboardMovement(forward, right, vertical, dt, sprint);
+        bool turned = vm.Camera.ApplyKeyboardRotation(turnRight, pitchUp, dt);
+        if (moved || turned)
         {
             vm.ApplyListenerTransform(vm.Camera.GetListenerTransform());
             RequestSafeRender();

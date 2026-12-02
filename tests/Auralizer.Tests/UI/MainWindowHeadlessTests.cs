@@ -207,6 +207,113 @@ public sealed class MainWindowHeadlessTests : IDisposable
         window.Close();
     }
 
+    [AvaloniaFact]
+    public async Task SceneViewportSupportsArrowShiftAndCtrlNavigation()
+    {
+        DbContextOptions<AuralizerDbContext> dbOptions = new DbContextOptionsBuilder<AuralizerDbContext>()
+            .UseSqlite($"Data Source={_dbPath}")
+            .Options;
+
+        await using AuralizerDbContext db = new(dbOptions);
+        await db.Database.EnsureCreatedAsync();
+
+        using FakeAudioEnginePort engine = new();
+        FakeFilePickerService picker = new();
+        SharpGltfRoomGeometryLoader gltfLoader = new();
+        SharpGltfVisualMeshLoader visualLoader = new();
+        SqliteAcousticMaterialRepository materialRepo = new(db);
+        AudioSourceService sourceService = new(new SqliteAudioSourceRepository(db), new WavMetadataReader());
+
+        Scene3DViewModel sceneVm = new(
+            engine,
+            visualLoader,
+            materialRepo,
+            sourceService,
+            new OrchestraPresetService(),
+            new JsonSceneFileStore(),
+            new BinauralWavExporter(() => new FakeAudioEnginePort()),
+            picker,
+            gltfLoader);
+
+        SceneViewportControl viewport = new()
+        {
+            SceneViewModel = sceneVm,
+        };
+
+        Window window = new()
+        {
+            Width = 800,
+            Height = 600,
+            Content = viewport,
+        };
+
+        window.Show();
+        Dispatcher.UIThread.RunJobs();
+        viewport.Focus();
+
+        Vector3 startPos = sceneVm.Camera.ListenerPosition;
+
+        // Flèche haut : avance (-Z)
+        window.KeyPress(Key.Up, RawInputModifiers.None, PhysicalKey.ArrowUp, null);
+        await Task.Delay(60);
+        Dispatcher.UIThread.RunJobs();
+        window.KeyRelease(Key.Up, RawInputModifiers.None, PhysicalKey.ArrowUp, null);
+        Dispatcher.UIThread.RunJobs();
+        Assert.True(sceneVm.Camera.ListenerPosition.Z < startPos.Z);
+
+        // Flèche droite : move droit (+X)
+        float xBefore = sceneVm.Camera.ListenerPosition.X;
+        window.KeyPress(Key.Right, RawInputModifiers.None, PhysicalKey.ArrowRight, null);
+        await Task.Delay(60);
+        Dispatcher.UIThread.RunJobs();
+        window.KeyRelease(Key.Right, RawInputModifiers.None, PhysicalKey.ArrowRight, null);
+        Dispatcher.UIThread.RunJobs();
+        Assert.True(sceneVm.Camera.ListenerPosition.X > xBefore);
+
+        // Maj + Flèche haut : monte (+Y) sans avancer en Z
+        Vector3 beforeUp = sceneVm.Camera.ListenerPosition;
+        window.KeyPress(Key.Up, RawInputModifiers.Shift, PhysicalKey.ArrowUp, null);
+        await Task.Delay(60);
+        Dispatcher.UIThread.RunJobs();
+        window.KeyRelease(Key.Up, RawInputModifiers.None, PhysicalKey.ArrowUp, null);
+        Dispatcher.UIThread.RunJobs();
+        Assert.True(sceneVm.Camera.ListenerPosition.Y > beforeUp.Y);
+        Assert.Equal(beforeUp.Z, sceneVm.Camera.ListenerPosition.Z, precision: 4);
+
+        // Maj + Flèche bas : descend (-Y) sans reculer en Z
+        Vector3 beforeDown = sceneVm.Camera.ListenerPosition;
+        window.KeyPress(Key.Down, RawInputModifiers.Shift, PhysicalKey.ArrowDown, null);
+        await Task.Delay(60);
+        Dispatcher.UIThread.RunJobs();
+        window.KeyRelease(Key.Down, RawInputModifiers.None, PhysicalKey.ArrowDown, null);
+        Dispatcher.UIThread.RunJobs();
+        Assert.True(sceneVm.Camera.ListenerPosition.Y < beforeDown.Y);
+        Assert.Equal(beforeDown.Z, sceneVm.Camera.ListenerPosition.Z, precision: 4);
+
+        // Ctrl + Flèche droite : tourne la tête à droite sans bouger de position
+        Vector3 beforeTurn = sceneVm.Camera.ListenerPosition;
+        float yawBefore = sceneVm.Camera.YawRadians;
+        window.KeyPress(Key.Right, RawInputModifiers.Control, PhysicalKey.ArrowRight, null);
+        await Task.Delay(60);
+        Dispatcher.UIThread.RunJobs();
+        window.KeyRelease(Key.Right, RawInputModifiers.None, PhysicalKey.ArrowRight, null);
+        Dispatcher.UIThread.RunJobs();
+        Assert.True(sceneVm.Camera.YawRadians < yawBefore);
+        Assert.Equal(beforeTurn, sceneVm.Camera.ListenerPosition);
+
+        // Ctrl + Flèche haut : lève la tête sans bouger de position
+        float pitchBefore = sceneVm.Camera.PitchRadians;
+        window.KeyPress(Key.Up, RawInputModifiers.Control, PhysicalKey.ArrowUp, null);
+        await Task.Delay(60);
+        Dispatcher.UIThread.RunJobs();
+        window.KeyRelease(Key.Up, RawInputModifiers.None, PhysicalKey.ArrowUp, null);
+        Dispatcher.UIThread.RunJobs();
+        Assert.True(sceneVm.Camera.PitchRadians > pitchBefore);
+        Assert.Equal(beforeTurn, sceneVm.Camera.ListenerPosition);
+
+        window.Close();
+    }
+
     public void Dispose()
     {
         Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();

@@ -58,6 +58,19 @@ public sealed class Scene3DMathTests
         camera.RotateLook(deltaPixelsX: 0f, deltaPixelsY: -10000f);
         Assert.Equal(CameraController.MaxPitchRadians, camera.PitchRadians, precision: 4);
 
+        camera.YawRadians = 0f;
+        camera.PitchRadians = 0f;
+        Assert.True(camera.ApplyKeyboardRotation(turnRightInput: 1f, pitchUpInput: 0f, deltaSeconds: 0.5f));
+        Assert.True(camera.YawRadians < 0f);
+        Assert.True(camera.GetListenerTransform().Forward.X > 0f);
+
+        Assert.True(camera.ApplyKeyboardRotation(turnRightInput: 0f, pitchUpInput: 1f, deltaSeconds: 0.5f));
+        Assert.True(camera.PitchRadians > 0f);
+        Assert.True(camera.GetListenerTransform().Forward.Y > 0f);
+
+        camera.ApplyKeyboardRotation(turnRightInput: 0f, pitchUpInput: 1f, deltaSeconds: 10f);
+        Assert.Equal(CameraController.MaxPitchRadians, camera.PitchRadians, precision: 4);
+
         camera.PitchRadians = 0f;
         Ray3D centerRay = camera.ScreenPointToRay(400f, 300f, 800f, 600f);
         Transform3D listener = camera.GetListenerTransform();
