@@ -146,33 +146,143 @@ public sealed class OrchestraPresetService
         return placements;
     }
 
+    public static IReadOnlyList<OrchestraDeskPlacement> BuildOrchestraLayoutOnStage(
+        string workGroup,
+        IEnumerable<AudioSource> catalogSources,
+        RoomStageZone stage,
+        BoundingBox3D roomBounds,
+        Func<float, float, float, float>? sampleFloorY = null)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(workGroup);
+        ArgumentNullException.ThrowIfNull(catalogSources);
+
+        List<AudioSource> tracks = catalogSources
+            .Where(s => string.Equals(s.WorkGroup?.Trim(), workGroup.Trim(), StringComparison.OrdinalIgnoreCase))
+            .OrderBy(s => s.Name, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
+        if (tracks.Count == 0)
+        {
+            return [];
+        }
+
+        Vector3D toAudience = stage.NormalizedForward;
+        Vector3D toBackstage = toAudience * -1f;
+        Vector3D audienceRight = stage.AudienceRight;
+
+        float halfWidth = MathF.Max(1.0f, stage.WidthMeters * 0.46f);
+        float usableDepth = MathF.Max(1.0f, stage.DepthMeters * 0.88f);
+        Vector3D frontEdgeCenter = stage.Center + (toAudience * (stage.DepthMeters * 0.44f));
+        bool hasRoomBounds = roomBounds.BoxVolume > 1e-2f;
+
+        Dictionary<StageSection, List<AudioSource>> buckets = new();
+        foreach (StageSection section in Enum.GetValues<StageSection>())
+        {
+            buckets[section] = [];
+        }
+
+        foreach (AudioSource track in tracks)
+        {
+            StageSection section = ClassifySection(track);
+            buckets[section].Add(track);
+        }
+
+        List<OrchestraDeskPlacement> placements = new(tracks.Count);
+
+        foreach ((StageSection section, List<AudioSource> group) in buckets)
+        {
+            if (group.Count == 0)
+            {
+                continue;
+            }
+
+            StageCoordinates coords = GetStageSectionCoordinates(section);
+            for (int i = 0; i < group.Count; i++)
+            {
+                float t = group.Count == 1 ? 0.5f : (float)i / (group.Count - 1);
+                float lat = coords.LateralStart + (t * (coords.LateralEnd - coords.LateralStart));
+                float stagger = group.Count > 4 ? (i % 2) * 0.11f : 0f;
+                float depthFrac = Math.Clamp(
+                    coords.DepthFraction + stagger + (0.06f * (1f - (lat * lat))),
+                    0.08f,
+                    0.95f);
+
+                Vector3D rawPos = frontEdgeCenter
+                    + (toBackstage * (depthFrac * usableDepth))
+                    + (audienceRight * (lat * halfWidth));
+
+                float finalX = rawPos.X;
+                float finalZ = rawPos.Z;
+                if (hasRoomBounds)
+                {
+                    float marginX = MathF.Min(0.45f, roomBounds.Size.X * 0.12f);
+                    float marginZ = MathF.Min(0.45f, roomBounds.Size.Z * 0.12f);
+                    finalX = Math.Clamp(finalX, roomBounds.Min.X + marginX, roomBounds.Max.X - marginX);
+                    finalZ = Math.Clamp(finalZ, roomBounds.Min.Z + marginZ, roomBounds.Max.Z - marginZ);
+                }
+
+                float finalY = sampleFloorY?.Invoke(finalX, finalZ, stage.Center.Y) ?? stage.Center.Y;
+                Vector3D finalPos = new(
+                    MathF.Round(finalX, 3),
+                    MathF.Round(finalY, 3),
+                    MathF.Round(finalZ, 3));
+
+                AudioSource src = group[i];
+                placements.Add(new OrchestraDeskPlacement(
+                    src,
+                    finalPos,
+                    coords.DisplayName,
+                    InferSectionColorHex(src.InstrumentType, src.Category, src.Name)));
+            }
+        }
+
+        return placements;
+    }
+
     public static string InferSectionColorHex(string? instrumentType, string? category, string? name)
     {
         string combined = $"{instrumentType} {category} {name}".ToUpperInvariant();
+        if (combined.Contains("FLUTE", StringComparison.Ordinal) ||
+            combined.Contains("FLÛTE", StringComparison.Ordinal) ||
+            combined.Contains("OBOE", StringComparison.Ordinal) ||
+            combined.Contains("HAUTBOIS", StringComparison.Ordinal) ||
+            combined.Contains("CLARINET", StringComparison.Ordinal) ||
+            combined.Contains("BASSOON", StringComparison.Ordinal) ||
+            combined.Contains("BASSON", StringComparison.Ordinal) ||
+            combined.Contains("WOODWIND", StringComparison.Ordinal))
+        {
+            return "#22A699";
+        }
+
         if (combined.Contains("VIOLIN", StringComparison.Ordinal) ||
+            combined.Contains("VIOLON", StringComparison.Ordinal) ||
             combined.Contains("VIOLA", StringComparison.Ordinal) ||
             combined.Contains("CELLO", StringComparison.Ordinal) ||
             combined.Contains("BASS", StringComparison.Ordinal) ||
+            combined.Contains("HARP", StringComparison.Ordinal) ||
             combined.Contains("STRING", StringComparison.Ordinal) ||
             combined.Contains("CORDE", StringComparison.Ordinal))
         {
             return "#D97736";
         }
 
-        if (combined.Contains("FLUTE", StringComparison.Ordinal) ||
-            combined.Contains("OBOE", StringComparison.Ordinal) ||
-            combined.Contains("CLARINET", StringComparison.Ordinal) ||
-            combined.Contains("BASSOON", StringComparison.Ordinal) ||
-            combined.Contains("WOODWIND", StringComparison.Ordinal))
-        {
-            return "#22A699";
-        }
-
         if (combined.Contains("HORN", StringComparison.Ordinal) ||
             combined.Contains("TRUMPET", StringComparison.Ordinal) ||
-            combined.Contains("BRASS", StringComparison.Ordinal))
+            combined.Contains("TROMP", StringComparison.Ordinal) ||
+            combined.Contains("TROMB", StringComparison.Ordinal) ||
+            combined.Contains("TUBA", StringComparison.Ordinal) ||
+            combined.Contains("BRASS", StringComparison.Ordinal) ||
+            combined.Contains("CUIVRE", StringComparison.Ordinal))
         {
             return "#EAB308";
+        }
+
+        if (combined.Contains("TIMP", StringComparison.Ordinal) ||
+            combined.Contains("PERC", StringComparison.Ordinal) ||
+            combined.Contains("DRUM", StringComparison.Ordinal) ||
+            combined.Contains("CYMB", StringComparison.Ordinal))
+        {
+            return "#E05A47";
         }
 
         if (combined.Contains("VOICE", StringComparison.Ordinal) ||
@@ -254,4 +364,23 @@ public sealed class OrchestraPresetService
         float BaseRadiusMeters,
         float StartAngleDeg,
         float EndAngleDeg);
+
+    private readonly record struct StageCoordinates(
+        string DisplayName,
+        float DepthFraction,
+        float LateralStart,
+        float LateralEnd);
+
+    private static StageCoordinates GetStageSectionCoordinates(StageSection section) => section switch
+    {
+        StageSection.Violins => new("Cordes (Violons)", 0.16f, -0.88f, -0.14f),
+        StageSection.Violas => new("Cordes (Altos)", 0.24f, -0.06f, 0.34f),
+        StageSection.Cellos => new("Cordes (Violoncelles)", 0.18f, 0.36f, 0.84f),
+        StageSection.DoubleBasses => new("Cordes (Contrebasses)", 0.40f, 0.62f, 0.92f),
+        StageSection.WoodwindsFront => new("Bois (Flûtes / Hautbois)", 0.52f, -0.38f, 0.38f),
+        StageSection.WoodwindsBack => new("Bois (Clarinettes / Bassons)", 0.66f, -0.44f, 0.44f),
+        StageSection.Horns => new("Cuivres (Cors)", 0.82f, -0.78f, -0.16f),
+        StageSection.Trumpets => new("Cuivres (Trompettes)", 0.84f, 0.16f, 0.76f),
+        _ => new("Ensemble / Percussions", 0.90f, -0.24f, 0.24f),
+    };
 }

@@ -15,7 +15,8 @@ public sealed record SceneSourceRenderItem(
     Vector3 Tint,
     Vector3 Emissive,
     float Scale,
-    bool IsSelected);
+    bool IsSelected,
+    float YawRadians = 0f);
 
 public sealed record SceneRenderState(
     Matrix4x4 ViewMatrix,
@@ -32,7 +33,8 @@ public sealed record SceneRenderState(
     float ListenerYawRadians,
     float ListenerPitchRadians,
     Vector3? SelectedSourceOrigin,
-    GizmoAxis HighlightedGizmoAxis);
+    GizmoAxis HighlightedGizmoAxis,
+    float[]? RoomEdgeLines = null);
 
 public sealed unsafe class OpenGlSceneRenderer : IDisposable
 {
@@ -60,6 +62,11 @@ public sealed unsafe class OpenGlSceneRenderer : IDisposable
     private uint _gridVbo;
     private int _gridVertexCount;
     private float[]? _lastGridSource;
+
+    private uint _edgeVao;
+    private uint _edgeVbo;
+    private int _edgeVertexCount;
+    private float[]? _lastEdgeSource;
 
     private uint _gizmoVao;
     private uint _gizmoVbo;
@@ -133,10 +140,12 @@ public sealed unsafe class OpenGlSceneRenderer : IDisposable
 
                 vec3 viewDir = normalize(uCameraPos - vWorldPos);
                 vec3 halfDir = normalize(l1 + viewDir);
-                float spec = pow(max(dot(n, halfDir), 0.0), 28.0) * 0.18;
+                float spec = pow(max(dot(n, halfDir), 0.0), 28.0) * 0.22;
+                float fresnel = pow(1.0 - max(dot(n, viewDir), 0.0), 3.0);
+                float rimStrength = clamp(length(uEmissive) * 2.2, 0.0, 0.45);
 
                 vec3 baseCol = vColor * uTint;
-                vec3 lit = baseCol * (hemi + diff1 * 0.72 + diff2) + vec3(spec) + uEmissive;
+                vec3 lit = baseCol * (hemi + diff1 * 0.72 + diff2) + vec3(spec) + uEmissive + vec3(fresnel * rimStrength);
                 FragColor = vec4(clamp(lit, 0.0, 1.0), uAlpha);
             }
             """;
@@ -187,6 +196,10 @@ public sealed unsafe class OpenGlSceneRenderer : IDisposable
         _gridVbo = _gl.GenBuffer();
         ConfigureLineBuffer(_gridVao, _gridVbo);
 
+        _edgeVao = _gl.GenVertexArray();
+        _edgeVbo = _gl.GenBuffer();
+        ConfigureLineBuffer(_edgeVao, _edgeVbo);
+
         _gizmoVao = _gl.GenVertexArray();
         _gizmoVbo = _gl.GenBuffer();
         ConfigureLineBuffer(_gizmoVao, _gizmoVbo);
@@ -232,7 +245,9 @@ public sealed unsafe class OpenGlSceneRenderer : IDisposable
         foreach (SceneSourceRenderItem source in state.Sources)
         {
             List<GpuSubMesh> gpuMeshes = GetOrUploadCachedMesh(source.CacheKey, source.Mesh);
-            Matrix4x4 model = Matrix4x4.CreateScale(source.Scale) * Matrix4x4.CreateTranslation(source.Position);
+            Matrix4x4 model = Matrix4x4.CreateScale(source.Scale)
+                * Matrix4x4.CreateRotationY(source.YawRadians)
+                * Matrix4x4.CreateTranslation(source.Position);
             DrawMeshList(gpuMeshes, ref model, source.Tint, source.Emissive, 1.0f);
         }
 
@@ -244,8 +259,15 @@ public sealed unsafe class OpenGlSceneRenderer : IDisposable
         }
 
         // Salle (.glb) : opaque ou translucide
+        bool hasRoomEdges = state.RoomEdgeLines is { Length: >= 6 };
         if (_roomGpuMeshes.Count > 0)
         {
+            if (hasRoomEdges)
+            {
+                _gl.Enable(EnableCap.PolygonOffsetFill);
+                _gl.PolygonOffset(1.2f, 1.2f);
+            }
+
             if (state.RoomTranslucent)
             {
                 _gl.Enable(EnableCap.Blend);
@@ -259,6 +281,16 @@ public sealed unsafe class OpenGlSceneRenderer : IDisposable
             {
                 DrawMeshList(_roomGpuMeshes, ref identity, Vector3.One, Vector3.Zero, 1.0f);
             }
+
+            if (hasRoomEdges)
+            {
+                _gl.Disable(EnableCap.PolygonOffsetFill);
+            }
+        }
+
+        if (hasRoomEdges)
+        {
+            DrawRoomEdges(state.RoomEdgeLines!, view, proj);
         }
 
         // Gizmo XYZ sur source sélectionnée (par-dessus la géométrie)
@@ -424,6 +456,32 @@ public sealed unsafe class OpenGlSceneRenderer : IDisposable
         }
 
         DrawLineArrayOnly(_gridVao, _gridVertexCount, view, proj, 1.0f);
+    }
+
+    private void DrawRoomEdges(float[] edgeLines, Matrix4x4 view, Matrix4x4 proj)
+    {
+        if (_gl is null)
+        {
+            return;
+        }
+
+        if (!ReferenceEquals(_lastEdgeSource, edgeLines))
+        {
+            _lastEdgeSource = edgeLines;
+            _edgeVertexCount = edgeLines.Length / 6;
+
+            _gl.BindBuffer(BufferTargetARB.ArrayBuffer, _edgeVbo);
+            fixed (float* ptr = edgeLines)
+            {
+                _gl.BufferData(
+                    BufferTargetARB.ArrayBuffer,
+                    (nuint)(edgeLines.Length * sizeof(float)),
+                    ptr,
+                    BufferUsageARB.StaticDraw);
+            }
+        }
+
+        DrawLineArrayOnly(_edgeVao, _edgeVertexCount, view, proj, 1.5f);
     }
 
     private void DrawLineBuffer(
@@ -595,6 +653,18 @@ public sealed unsafe class OpenGlSceneRenderer : IDisposable
             _gridVbo = 0;
         }
 
+        if (_edgeVao != 0)
+        {
+            _gl.DeleteVertexArray(_edgeVao);
+            _edgeVao = 0;
+        }
+
+        if (_edgeVbo != 0)
+        {
+            _gl.DeleteBuffer(_edgeVbo);
+            _edgeVbo = 0;
+        }
+
         if (_gizmoVao != 0)
         {
             _gl.DeleteVertexArray(_gizmoVao);
@@ -622,6 +692,8 @@ public sealed unsafe class OpenGlSceneRenderer : IDisposable
         _gl = null;
         _uploadedRoomVersion = -1;
         _lastGridSource = null;
+        _lastEdgeSource = null;
+        _edgeVertexCount = 0;
     }
 
     private readonly record struct GpuSubMesh(uint Vao, uint Vbo, uint Ebo, uint IndexCount);

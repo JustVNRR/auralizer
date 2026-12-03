@@ -13,7 +13,7 @@ public sealed class CameraController
 {
     public const float MinPitchRadians = -1.48f;
     public const float MaxPitchRadians = 1.48f;
-    public const float MinOrbitDistance = 1.5f;
+    public const float MinOrbitDistance = 0.5f;
     public const float MaxOrbitDistance = 180f;
 
     public CameraMode Mode { get; set; } = CameraMode.FirstPerson;
@@ -42,18 +42,28 @@ public sealed class CameraController
 
     public float FarPlane { get; set; } = 400f;
 
-    public void FrameRoom(BoundingBox3D bounds)
+    public void FrameRoom(BoundingBox3D bounds, RoomStageZone? stage = null)
     {
+        if (stage is { IsValid: true } s)
+        {
+            ListenerPosition = new Vector3(
+                s.DefaultListenerPosition.X,
+                s.DefaultListenerPosition.Y,
+                s.DefaultListenerPosition.Z);
+            Vector3D look = s.NormalizedForward * -1f;
+            YawRadians = MathF.Atan2(-look.X, -look.Z);
+            PitchRadians = 0f;
+            FrameOrbitOverListener(bounds);
+            return;
+        }
+
         Vector3D size = bounds.Size;
         if (size.Length() <= 1e-3f)
         {
             ListenerPosition = new Vector3(0f, 1.7f, 2f);
             YawRadians = 0f;
             PitchRadians = 0f;
-            OrbitTarget = new Vector3(0f, 1.2f, 0f);
-            OrbitDistance = 10f;
-            OrbitYawRadians = 0.45f;
-            OrbitPitchRadians = -0.35f;
+            FrameOrbitOverListener(bounds);
             return;
         }
 
@@ -68,11 +78,74 @@ public sealed class CameraController
         ListenerPosition = listenerStart;
         YawRadians = 0f;
         PitchRadians = 0f;
+        FrameOrbitOverListener(bounds);
+    }
 
-        OrbitTarget = center;
-        OrbitDistance = Math.Clamp(size.Length() * 0.9f, 4f, MaxOrbitDistance);
-        OrbitYawRadians = 0.55f;
-        OrbitPitchRadians = -0.42f;
+    public void FrameOrbitOverListener(BoundingBox3D bounds)
+    {
+        OrbitTarget = ListenerPosition;
+        OrbitYawRadians = YawRadians;
+
+        Vector3D size = bounds.Size;
+        if (size.Length() <= 1e-3f)
+        {
+            OrbitPitchRadians = -0.35f;
+            OrbitDistance = 6f;
+            return;
+        }
+
+        Vector3 min = new(bounds.Min.X, bounds.Min.Y, bounds.Min.Z);
+        Vector3 max = new(bounds.Max.X, bounds.Max.Y, bounds.Max.Z);
+
+        Vector3 innerMargins = new(
+            MathF.Min(size.X * 0.35f, Math.Clamp(size.X * 0.05f, 0.25f, 1.0f)),
+            MathF.Min(size.Y * 0.35f, Math.Clamp(size.Y * 0.06f, 0.25f, 1.0f)),
+            MathF.Min(size.Z * 0.35f, Math.Clamp(size.Z * 0.05f, 0.25f, 1.0f)));
+        Vector3 innerMin = min + innerMargins;
+        Vector3 innerMax = max - innerMargins;
+
+        Vector3 hardMargins = new(
+            MathF.Min(size.X * 0.25f, 0.15f),
+            MathF.Min(size.Y * 0.25f, 0.15f),
+            MathF.Min(size.Z * 0.25f, 0.15f));
+        Vector3 hardMin = min + hardMargins;
+        Vector3 hardMax = max - hardMargins;
+
+        bool insideInner = ListenerPosition.X >= innerMin.X && ListenerPosition.X <= innerMax.X
+            && ListenerPosition.Y >= innerMin.Y && ListenerPosition.Y <= innerMax.Y
+            && ListenerPosition.Z >= innerMin.Z && ListenerPosition.Z <= innerMax.Z;
+
+        Vector3 exitMin = insideInner ? innerMin : hardMin;
+        Vector3 exitMax = insideInner ? innerMax : hardMax;
+        Vector3 origin = Vector3.Clamp(ListenerPosition, exitMin, exitMax);
+
+        (Vector3 forwardHoriz, _, _) = CoordinateSystemConverter.ComputeBasisFromYawPitch(YawRadians, 0f);
+        Vector3 backHoriz = -forwardHoriz;
+
+        float tHoriz = ComputeHorizontalRayExitDistance(origin, backHoriz, exitMin, exitMax);
+        float maxBack = MathF.Min(tHoriz, MaxOrbitDistance);
+        float headroom = MathF.Max(0f, exitMax.Y - origin.Y);
+
+        float desiredUp = maxBack * MathF.Tan(0.35f);
+        float minOverlookUp = maxBack < 2.0f
+            ? MathF.Min(headroom, 2.5f)
+            : MathF.Min(headroom, 0.35f);
+        float verticalUp = Math.Clamp(desiredUp, MathF.Min(minOverlookUp, headroom), headroom);
+
+        Vector3 offset = (backHoriz * maxBack) + (Vector3.UnitY * verticalUp);
+        float distance = offset.Length();
+        if (distance <= 1e-3f)
+        {
+            OrbitPitchRadians = -0.35f;
+            OrbitDistance = Math.Clamp(size.Length() * 0.25f, MinOrbitDistance, MaxOrbitDistance);
+            return;
+        }
+
+        const float defaultOrbitZoomFactor = 0.8f;
+        OrbitPitchRadians = Math.Clamp(-MathF.Atan2(verticalUp, MathF.Max(maxBack, 1e-4f)), MinPitchRadians, -0.05f);
+        (Vector3 orbitForward, _, _) = CoordinateSystemConverter.ComputeBasisFromYawPitch(OrbitYawRadians, OrbitPitchRadians);
+        float exactExit = ComputeRayBoxExitDistance(origin, -orbitForward, exitMin, exitMax);
+        OrbitDistance = Math.Clamp(MathF.Min(distance, exactExit) * defaultOrbitZoomFactor, 0.3f, MaxOrbitDistance);
     }
 
     public bool ApplyKeyboardMovement(
@@ -104,7 +177,7 @@ public sealed class CameraController
         ListenerPosition += delta;
         if (Mode == CameraMode.Orbit)
         {
-            OrbitTarget += new Vector3(delta.X, 0f, delta.Z);
+            OrbitTarget += delta;
         }
 
         return true;
@@ -261,5 +334,86 @@ public sealed class CameraController
 
         Vector3 direction = Vector3.Normalize(farWorld - nearWorld);
         return new Ray3D(nearWorld, direction);
+    }
+
+    public bool TryProjectWorldToScreen(
+        Vector3 worldPos,
+        float viewportWidth,
+        float viewportHeight,
+        out Vector2 screenPos,
+        out float linearDepth)
+    {
+        screenPos = Vector2.Zero;
+        linearDepth = 0f;
+
+        float safeW = MathF.Max(1f, viewportWidth);
+        float safeH = MathF.Max(1f, viewportHeight);
+        Matrix4x4 viewProj = GetViewMatrix() * GetProjectionMatrix(safeW / safeH);
+        Vector4 clip = Vector4.Transform(new Vector4(worldPos, 1f), viewProj);
+
+        if (clip.W <= 1e-4f)
+        {
+            return false;
+        }
+
+        float invW = 1f / clip.W;
+        float ndcX = clip.X * invW;
+        float ndcY = clip.Y * invW;
+        float ndcZ = clip.Z * invW;
+
+        if (ndcZ < -1f || ndcZ > 1f ||
+            ndcX < -1.15f || ndcX > 1.15f ||
+            ndcY < -1.15f || ndcY > 1.15f)
+        {
+            return false;
+        }
+
+        screenPos = new Vector2(
+            (ndcX + 1f) * 0.5f * safeW,
+            (1f - ndcY) * 0.5f * safeH);
+        linearDepth = clip.W;
+        return true;
+    }
+
+    private static float ComputeHorizontalRayExitDistance(
+        Vector3 origin,
+        Vector3 horizontalDirection,
+        Vector3 boxMin,
+        Vector3 boxMax)
+    {
+        float maxT = float.PositiveInfinity;
+        AccumulateAxisExit(origin.X, horizontalDirection.X, boxMin.X, boxMax.X, ref maxT);
+        AccumulateAxisExit(origin.Z, horizontalDirection.Z, boxMin.Z, boxMax.Z, ref maxT);
+        return float.IsFinite(maxT) ? maxT : 0f;
+    }
+
+    private static float ComputeRayBoxExitDistance(
+        Vector3 origin,
+        Vector3 direction,
+        Vector3 boxMin,
+        Vector3 boxMax)
+    {
+        float maxT = float.PositiveInfinity;
+        AccumulateAxisExit(origin.X, direction.X, boxMin.X, boxMax.X, ref maxT);
+        AccumulateAxisExit(origin.Y, direction.Y, boxMin.Y, boxMax.Y, ref maxT);
+        AccumulateAxisExit(origin.Z, direction.Z, boxMin.Z, boxMax.Z, ref maxT);
+        return float.IsFinite(maxT) ? maxT : 0f;
+    }
+
+    private static void AccumulateAxisExit(
+        float originComponent,
+        float dirComponent,
+        float minBound,
+        float maxBound,
+        ref float maxT)
+    {
+        if (dirComponent > 1e-5f)
+        {
+            maxT = MathF.Min(maxT, MathF.Max(0f, (maxBound - originComponent) / dirComponent));
+        }
+        else if (dirComponent < -1e-5f)
+        {
+            maxT = MathF.Min(maxT, MathF.Max(0f, (minBound - originComponent) / dirComponent));
+        }
     }
 }

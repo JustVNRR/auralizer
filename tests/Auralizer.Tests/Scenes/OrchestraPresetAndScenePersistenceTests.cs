@@ -3,6 +3,7 @@ using Auralizer.Application.Scenes;
 using Auralizer.Application.Services;
 using Auralizer.Domain.Entities;
 using Auralizer.Domain.ValueObjects;
+using Auralizer.Infrastructure.Assets;
 using Auralizer.Infrastructure.Persistence;
 using Xunit;
 
@@ -125,6 +126,85 @@ public sealed class OrchestraPresetAndScenePersistenceTests : IDisposable
         Assert.Equal(-2.5f, src.PosX, precision: 4);
         Assert.True(src.IsSolo);
         Assert.Equal("#D97736", src.ColorHex);
+    }
+
+    [Fact]
+    public void StageLayoutPlacesOrchestraOnHallStageIndependentlyOfListenerAndSamplesRisers()
+    {
+        string[] knownHalls = ["Musikverein", "Pleyel", "BeauxArts", "Elmia", "Amphitheater"];
+        foreach (string hall in knownHalls)
+        {
+            Assert.True(RoomStageResolver.IsKnownSeededHall(hall));
+            RoomStageZone hallStage = RoomStageResolver.ResolveStage(hall, BoundingBox3D.Empty);
+            Assert.True(hallStage.IsValid);
+        }
+
+        AudioFormatInfo fmt = new(44100, 1, 16, 120.0);
+        List<AudioSource> sources =
+        [
+            new(Guid.NewGuid(), "Mozart — violin1", "v1.wav", null, "Strings", "Mozart", "violin", fmt),
+            new(Guid.NewGuid(), "Mozart — cello", "c.wav", null, "Strings", "Mozart", "cello", fmt),
+            new(Guid.NewGuid(), "Mozart — oboe", "o.wav", null, "Woodwinds", "Mozart", "oboe", fmt),
+            new(Guid.NewGuid(), "Mozart — horn1", "h1.wav", null, "Brass", "Mozart", "horn", fmt),
+        ];
+
+        BoundingBox3D musikvereinBounds = new(new Vector3D(0f, 0f, -17.7f), new Vector3D(47.5f, 16.25f, 0f));
+        RoomStageZone stage = RoomStageResolver.ResolveStage("Musikverein", musikvereinBounds);
+
+        IReadOnlyList<OrchestraDeskPlacement> layout = OrchestraPresetService.BuildOrchestraLayoutOnStage(
+            "Mozart",
+            sources,
+            stage,
+            musikvereinBounds);
+
+        Assert.Equal(4, layout.Count);
+
+        OrchestraDeskPlacement violin = layout.First(d => d.Source.InstrumentType == "violin");
+        OrchestraDeskPlacement cello = layout.First(d => d.Source.InstrumentType == "cello");
+        OrchestraDeskPlacement oboe = layout.First(d => d.Source.InstrumentType == "oboe");
+        OrchestraDeskPlacement horn = layout.First(d => d.Source.InstrumentType == "horn");
+
+        foreach (OrchestraDeskPlacement desk in layout)
+        {
+            Assert.InRange(desk.Position.X, stage.Center.X - (stage.DepthMeters * 0.5f), stage.Center.X + (stage.DepthMeters * 0.5f));
+            Assert.InRange(desk.Position.Z, stage.Center.Z - (stage.WidthMeters * 0.5f), stage.Center.Z + (stage.WidthMeters * 0.5f));
+            Assert.Equal(stage.Center.Y, desk.Position.Y, precision: 3);
+        }
+
+        // Depuis le public (qui regarde vers -X), la gauche (violons) est du côté +Z et la droite (violoncelles) du côté -Z.
+        Assert.True(violin.Position.Z > stage.Center.Z, "Les violons doivent être à gauche vue du public (+Z).");
+        Assert.True(cello.Position.Z < stage.Center.Z, "Les violoncelles doivent être à droite vue du public (-Z).");
+
+        // Les cordes sont en avant de scène (X plus grand, vers le public) par rapport aux bois puis aux cuivres.
+        Assert.True(violin.Position.X > oboe.Position.X);
+        Assert.True(oboe.Position.X > horn.Position.X);
+
+        string? legacyMusikverein = FindLegacyMusikvereinPath();
+        if (legacyMusikverein is not null)
+        {
+            VisualMeshData visual = new SharpGltfVisualMeshLoader().LoadMesh(legacyMusikverein);
+            float frontStageY = RoomStageResolver.SampleStageFloorY(visual, 11.2f, -8.85f, stage.Center.Y);
+            float rearRiserY = RoomStageResolver.SampleStageFloorY(visual, 6.0f, -8.85f, stage.Center.Y);
+            Assert.InRange(frontStageY, 1.15f, 1.35f);
+            Assert.True(rearRiserY > 1.5f, $"Les gradins arrière doivent être surélevés ({rearRiserY:F2} m).");
+        }
+    }
+
+    private static string? FindLegacyMusikvereinPath()
+    {
+        DirectoryInfo? dir = new(AppContext.BaseDirectory);
+        while (dir is not null)
+        {
+            string candidate = Path.Combine(dir.FullName, "auralisateur-legacy", "assets", "soundstage", "rooms", "Musikverein.glb");
+            if (File.Exists(candidate))
+            {
+                return candidate;
+            }
+
+            dir = dir.Parent;
+        }
+
+        return null;
     }
 
     public void Dispose()

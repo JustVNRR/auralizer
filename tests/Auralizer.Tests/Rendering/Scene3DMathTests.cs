@@ -1,4 +1,5 @@
 using System.Numerics;
+using Auralizer.Application.Services;
 using Auralizer.Domain.ValueObjects;
 using Auralizer.UI.Rendering;
 using Xunit;
@@ -84,14 +85,90 @@ public sealed class Scene3DMathTests
         Assert.True(MathF.Abs(proj.GetDeterminant()) > 1e-6f);
 
         camera.Mode = CameraMode.Orbit;
-        camera.FrameRoom(new BoundingBox3D(new Vector3D(0f, 0f, -10f), new Vector3D(8f, 6f, 0f)));
-        Assert.Equal(4f, camera.OrbitTarget.X, precision: 3);
-        Assert.Equal(3f, camera.OrbitTarget.Y, precision: 3);
-        Assert.Equal(-5f, camera.OrbitTarget.Z, precision: 3);
+        BoundingBox3D roomBox = new(new Vector3D(0f, 0f, -10f), new Vector3D(8f, 6f, 0f));
+        camera.FrameRoom(roomBox);
+        Assert.Equal(camera.ListenerPosition.X, camera.OrbitTarget.X, precision: 3);
+        Assert.Equal(camera.ListenerPosition.Y, camera.OrbitTarget.Y, precision: 3);
+        Assert.Equal(camera.ListenerPosition.Z, camera.OrbitTarget.Z, precision: 3);
+        Assert.Equal(camera.YawRadians, camera.OrbitYawRadians, precision: 3);
+        Assert.True(camera.OrbitPitchRadians < 0f);
+
+        Vector3 eye = camera.GetCameraPosition();
+        Assert.InRange(eye.X, roomBox.Min.X, roomBox.Max.X);
+        Assert.InRange(eye.Y, roomBox.Min.Y, roomBox.Max.Y);
+        Assert.InRange(eye.Z, roomBox.Min.Z, roomBox.Max.Z);
+        Assert.True(eye.Y > camera.ListenerPosition.Y);
+        Assert.True(eye.Z > camera.ListenerPosition.Z);
 
         float beforeZoom = camera.OrbitDistance;
         Assert.True(camera.ZoomOrAdjustHeight(2f));
         Assert.True(camera.OrbitDistance < beforeZoom);
+    }
+
+    [Fact]
+    public void FrameOrbitOverListenerPlacesCameraBehindAndAboveInsideRoomBounds()
+    {
+        // 1. Grande salle de concert avec scène
+        BoundingBox3D musikvereinBounds = new(new Vector3D(0f, 0f, -17.7f), new Vector3D(47.5f, 16.25f, 0f));
+        RoomStageZone mvStage = RoomStageResolver.ResolveStage("Musikverein", musikvereinBounds);
+        CameraController camera = new() { Mode = CameraMode.Orbit };
+        camera.FrameRoom(musikvereinBounds, mvStage);
+
+        Vector3 hallEye = camera.GetCameraPosition();
+        Assert.InRange(hallEye.X, musikvereinBounds.Min.X + 0.05f, musikvereinBounds.Max.X - 0.05f);
+        Assert.InRange(hallEye.Y, musikvereinBounds.Min.Y + 0.05f, musikvereinBounds.Max.Y - 0.05f);
+        Assert.InRange(hallEye.Z, musikvereinBounds.Min.Z + 0.05f, musikvereinBounds.Max.Z - 0.05f);
+        Assert.Equal(camera.ListenerPosition.X, camera.OrbitTarget.X, precision: 3);
+        Assert.Equal(camera.ListenerPosition.Y, camera.OrbitTarget.Y, precision: 3);
+        Assert.Equal(camera.ListenerPosition.Z, camera.OrbitTarget.Z, precision: 3);
+        Assert.Equal(camera.YawRadians, camera.OrbitYawRadians, precision: 3);
+        Assert.True(hallEye.Y > camera.ListenerPosition.Y);
+        (Vector3 listenerFwd, _, _) = CoordinateSystemConverter.ComputeBasisFromYawPitch(camera.YawRadians, 0f);
+        Assert.True(Vector3.Dot(hallEye - camera.ListenerPosition, listenerFwd) < 0f);
+
+        // 2. Studio bas de plafond : reste strictement sous le plafond tout en reculant
+        BoundingBox3D lowCeiling = new(new Vector3D(0f, 0f, -15f), new Vector3D(20f, 3f, 0f));
+        camera.ListenerPosition = new Vector3(10f, 1.7f, -10f);
+        camera.YawRadians = 0f;
+        camera.FrameOrbitOverListener(lowCeiling);
+        Vector3 studioEye = camera.GetCameraPosition();
+        Assert.True(studioEye.Y < 3f);
+        Assert.True(studioEye.Y > camera.ListenerPosition.Y);
+        Assert.True(studioEye.Z < 0f && studioEye.Z > -5f);
+
+        // 3. Auditeur collé au mur du fond : reste dans la salle et surplombe par le haut
+        camera.ListenerPosition = new Vector3(10f, 1.7f, -0.3f);
+        camera.YawRadians = 0f;
+        camera.FrameOrbitOverListener(new BoundingBox3D(new Vector3D(0f, 0f, -15f), new Vector3D(20f, 6f, 0f)));
+        Vector3 wallEye = camera.GetCameraPosition();
+        Assert.InRange(wallEye.Z, -15f, 0f);
+        Assert.InRange(wallEye.Y, 0f, 6f);
+        Assert.True(wallEye.Y > camera.ListenerPosition.Y);
+    }
+
+    [Fact]
+    public void FrameRoomWithStageOrientsListenerInAudienceFacingStage()
+    {
+        CameraController camera = new() { Mode = CameraMode.FirstPerson };
+
+        BoundingBox3D musikvereinBounds = new(new Vector3D(0f, 0f, -17.7f), new Vector3D(47.5f, 16.25f, 0f));
+        RoomStageZone mvStage = RoomStageResolver.ResolveStage("Musikverein", musikvereinBounds);
+        camera.FrameRoom(musikvereinBounds, mvStage);
+
+        Transform3D mvListener = camera.GetListenerTransform();
+        Assert.Equal(mvStage.DefaultListenerPosition.X, mvListener.Position.X, precision: 3);
+        Assert.Equal(mvStage.DefaultListenerPosition.Y, mvListener.Position.Y, precision: 3);
+        Assert.Equal(mvStage.DefaultListenerPosition.Z, mvListener.Position.Z, precision: 3);
+        Vector3D toMvStage = (mvStage.Center - mvListener.Position) with { Y = 0f };
+        Assert.True(Vector3D.Dot(mvListener.Forward, toMvStage.Normalize()) > 0.98f);
+
+        BoundingBox3D elmiaBounds = new(new Vector3D(-15f, 0.9f, -42f), new Vector3D(15f, 17.18f, 0f));
+        RoomStageZone elmiaStage = RoomStageResolver.ResolveStage("Elmia", elmiaBounds);
+        camera.FrameRoom(elmiaBounds, elmiaStage);
+
+        Transform3D elmiaListener = camera.GetListenerTransform();
+        Vector3D toElmiaStage = (elmiaStage.Center - elmiaListener.Position) with { Y = 0f };
+        Assert.True(Vector3D.Dot(elmiaListener.Forward, toElmiaStage.Normalize()) > 0.98f);
     }
 
     [Fact]

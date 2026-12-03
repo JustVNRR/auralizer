@@ -39,6 +39,13 @@ public sealed class AcousticScene
         ListenerTransform = transform.Normalized();
     }
 
+    public void SetRoom(string name, Guid roomId)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(name);
+        Name = name.Trim();
+        RoomId = roomId;
+    }
+
     public SceneSourcePlacement AddSource(Guid audioSourceId, string label, Vector3D position)
     {
         SceneSourcePlacement placement = new(Guid.NewGuid(), audioSourceId, label, position);
