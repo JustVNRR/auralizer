@@ -29,6 +29,11 @@ updates:
         update-types: ["version-update:semver-major"]
       - dependency-name: "xunit.runner.visualstudio"
         update-types: ["version-update:semver-major"]
+      # Rester aligné sur .NET 10 tant que TargetFramework est net10.0
+      - dependency-name: "Microsoft.Extensions.*"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "Microsoft.EntityFrameworkCore*"
+        update-types: ["version-update:semver-major"]
 
   - package-ecosystem: "github-actions"
     directory: "/"
