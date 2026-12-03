@@ -79,6 +79,17 @@ Ce guide décrit l'interface du studio, les modes de caméra, les raccourcis cla
 * **Coupure hors salle** : si l'auditeur sort de l'enveloppe de la salle, le champ direct et la réverbération sont automatiquement coupés jusqu'à son retour à l'intérieur.
 * **Plugins et garde-fou DSP** : choisissez à chaud entre `Steam Audio` (`Hybrid`, `Parametric`, `Convolution`) et `FDN Light` (Sabine/Eyring + FDN 8 canaux). Avec l'**Auto-dégradation** active, `DspLoadGuard` allège automatiquement les paramètres au-delà de 75 % de charge DSP.
 
+### Modélisation en amont (Blender → `.glb`)
+
+Auralizer n'intègre pas de modeleur 3D : les maquettes visuelles, maquettes acoustiques et modèles 3D de sources destinés à la base locale doivent être conçus en amont dans un modeleur externe tel que **Blender**, puis exportés au format **glTF 2.0 binaire (`.glb`)**.
+
+* **Export & repère** : exportez en `.glb` avec l'échelle métrique (`1 unité = 1 m`) et le repère main droite **+Y Up** (réglage par défaut de l'exportateur glTF 2.0 de Blender).
+* **Maquette acoustique** : privilégiez une géométrie simplifiée à faces planes et un **volume fermé / étanche** (calcul du volume, *ray tracing* Embree et détection de sortie hors salle). Assignez les matériaux acoustiques via la *Custom Property* entière `material_id` sur l'objet (nœud) ou sur le matériau glTF, en cochant **Include → Custom Properties** lors de l'export Blender (à défaut, le matériau `id = 1` est appliqué).
+* **Maquette visuelle** : conservez exactement le même repère et les mêmes dimensions que la maquette acoustique afin que les deux modèles coïncident lors de la bascule (`M`). La coloration provient du catalogue si `material_id` est défini, sinon de la couleur `BaseColor` du matériau PBR (`Principled BSDF`) ou d'une palette par défaut (les textures bitmaps / UV ne sont pas chargées). Un même fichier `.glb` peut aussi être utilisé à la fois comme modèle visuel et comme modèle acoustique.
+* **Catalogue matériaux (`materials.glb`)** : peut également être généré ou enrichi depuis Blender en renseignant les *Custom Properties* `material_id`, `absorption_amplitude` (tableau de 10 bandes) et `scattering_coefficient` (10 bandes) sur chaque matériau.
+* **Modèles 3D de sources** : dans l'onglet **Sources**, un fichier `.glb` exporté depuis Blender peut être associé à une source audio ; il est automatiquement normalisé à `0,9 m` de hauteur et recentré à sa base.
+* **Import dans la base locale** : utilisez le bouton **+ Importer** de l'onglet **Salles** pour enregistrer une nouvelle maquette (l'édition d'une salle existante ne met à jour que son nom et sa description).
+
 ---
 
 ## 6. Auditeurs et profils HRTF (`.sofa`)

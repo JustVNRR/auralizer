@@ -37,7 +37,7 @@ L'application associe une interface **Avalonia MVVM** et un viewport **OpenGL (S
 * Test de localisation **G / C / D** ancré sur la position et l'orientation de l'auditeur actif.
 
 ### Acoustique & réverbération modulaire
-* Import et inspection de salles **glTF 2.0 (`.glb`)** avec propriétés matériaux 10 bandes → 3 bandes, plus 6 salles seedées (`Amphitheater`, `BeauxArts`, `Elmia`, `Musikverein`, `Pleyel`, `Studio`).
+* Import et inspection de salles **glTF 2.0 (`.glb`)** avec propriétés matériaux 10 bandes → 3 bandes, plus 6 salles seedées (`Amphitheater`, `BeauxArts`, `Elmia`, `Musikverein`, `Pleyel`, `Studio`). Les maquettes visuelles, acoustiques et modèles 3D de sources sont conçus en amont dans un modeleur externe tel que **Blender** puis exportés en `.glb` *(voir le [Guide utilisateur](docs/USER_GUIDE.md#modélisation-en-amont-blender--glb))*.
 * Maquettes architecturales visuelles dédiées et bascule à chaud vers la **maquette acoustique Embree** (carte d'absorption `α` et arêtes).
 * Plugins de réverbération en ABI C chargés dynamiquement (`plugins/reverb/*.dll`) :
   * **`reverb_steamaudio.dll`** : ray tracing **Intel Embree** + Ambisonics (`Hybrid`, `Parametric`, `Convolution`).
