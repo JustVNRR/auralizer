@@ -70,6 +70,13 @@ Ce guide décrit l'interface du studio, les modes de caméra, les raccourcis cla
 * **Contrôles par pupitre** : chaque ligne de la liste **Pupitres** propose lecture/pause individuelle (`▶/⏸`), muet (**M**), solo (**S**), lecture en boucle, affichage/masquage de son étiquette 3D et suppression (**✕**).
 * **Réglages fins** : en bas de l'inspecteur droit, ajustez manuellement les coordonnées `X`, `Y`, `Z` (en mètres) et le gain (`-48 dB` à `+12 dB`) de la source sélectionnée.
 
+### Télécharger des fichiers anéchoïques libres
+
+Les fichiers audio anéchoïques (`.wav`) ne sont pas versionnés dans le dépôt Git (`data/` est ignoré). Pour récupérer des enregistrements multipistes libres d'orchestre symphonique (notamment les œuvres *Mozart*, *Beethoven*, *Mahler* et *Bruckner* utilisées dans les concerts **PHENICX**) et les importer au format `.wav` depuis l'onglet **Sources** :
+
+* **Aalto University — Anechoic Orchestral Recordings** *(usage académique / recherche)* : <https://research.cs.aalto.fi/acoustics/virtual-acoustics/research/acoustic-measurement-and-analysis/85-anechoic-recordings.html>
+* **PHENICX-Anechoic (Zenodo)** *(jeu de données et annotations associées à la base d'orchestre Aalto)* : <https://zenodo.org/records/840025>
+
 ---
 
 ## 5. Salles 3D, réverbération et maquette acoustique

@@ -51,7 +51,7 @@ L'application associe une interface **Avalonia MVVM** et un viewport **OpenGL (S
 * Modèles 3D d'instruments orientés vers le public, étiquettes individuelles par source, avatar binaural et manipulation directe via gizmo `(X, Y, Z)`.
 
 ### Concerts, scènes & export
-* **Catalogue unifié** regroupant les concerts multipistes **PHENICX** (`Mozart` 10 pistes, `Beethoven` 20, `Mahler` 30, `Bruckner` 39) et les sources anéchoïques individuelles.
+* **Catalogue unifié** regroupant les concerts multipistes **PHENICX** (`Mozart` 10 pistes, `Beethoven` 20, `Mahler` 30, `Bruckner` 39) et les sources anéchoïques individuelles *(fichiers `.wav` non inclus dans Git ; voir [Ressources audio externes](#ressources-audio-externes-hrtf--enregistrements-anéchoïques) ou le [Guide utilisateur](docs/USER_GUIDE.md#télécharger-des-fichiers-anéchoïques-libres))*.
 * Déploiement automatique sur la scène détectée, chargement asynchrone (curseur sablier + barre de progression) et mixage temps réel (`▶/⏸`, Muet, Solo, Boucle, Gain dB).
 * Sauvegarde/chargement complet de scènes (`.auralscene.json`) et **export WAV binaural *offline*** (48 kHz / 16 bits) sans interrompre l'écoute active.
 
@@ -89,11 +89,19 @@ vstest.console.exe bin\x64\native\Release\Auralizer.Native.Tests.dll /Platform:x
 dotnet test tests\Auralizer.Tests\Auralizer.Tests.csproj -c Release -p:Platform=x64 --no-build
 ```
 
-*(Optionnel)* Télécharger des profils HRTF **SADIE II** complémentaires :
+### Ressources audio externes (HRTF & enregistrements anéchoïques)
+
+Ni les profils **HRTF (`.sofa`)** ni les enregistrements **anéchoïques (`.wav`)** ne sont versionnés dans le dépôt Git (`data/` est ignoré) :
+
+* **Profils HRTF SADIE II (`KEMAR D1`, `Neumann KU100 D2`)** *(optionnel)* :
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File scripts\fetch-hrtf-assets.ps1
 ```
+
+* **Enregistrements anéchoïques libres d'orchestre** *(importables au format `.wav` via l'onglet **Sources**)* :
+  * **Aalto University — Anechoic Orchestral Recordings** : <https://research.cs.aalto.fi/acoustics/virtual-acoustics/research/acoustic-measurement-and-analysis/85-anechoic-recordings.html>
+  * **PHENICX-Anechoic (Zenodo)** : <https://zenodo.org/records/840025>
 
 ### Créer un package Windows autonome
 
