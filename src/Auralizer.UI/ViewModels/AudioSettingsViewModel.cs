@@ -13,6 +13,7 @@ public sealed partial class AudioSettingsViewModel : ViewModelBase
     private readonly IAudioEnginePort _audioEngine;
     private readonly DspLoadGuard _dspLoadGuard = new();
     private bool _suppressQuickReverbSync;
+    private bool _suppressDeviceSync;
 
     public AudioSettingsViewModel(IAudioEnginePort audioEngine)
     {
@@ -29,6 +30,10 @@ public sealed partial class AudioSettingsViewModel : ViewModelBase
 
     [ObservableProperty]
     public partial AudioDeviceDescriptor? SelectedOutputDevice { get; set; }
+
+    public string OutputDeviceToolTip => SelectedOutputDevice is { } dev
+        ? $"Sortie audio WASAPI : {dev.Name}"
+        : "Périphérique de sortie audio WASAPI";
 
     [ObservableProperty]
     public partial ReverbPluginDescriptor? SelectedReverbPlugin { get; set; }
@@ -49,6 +54,18 @@ public sealed partial class AudioSettingsViewModel : ViewModelBase
 
     [ObservableProperty]
     public partial bool IsAudioRunning { get; private set; }
+
+    public bool IsAudioStopped => !IsAudioRunning;
+
+    public string AudioEngineToggleToolTip => IsAudioRunning
+        ? "Moteur WASAPI actif — cliquer pour arrêter la sortie audio (libère le périphérique et le CPU)"
+        : "Sortie audio arrêtée — cliquer pour démarrer le moteur WASAPI";
+
+    partial void OnIsAudioRunningChanged(bool value)
+    {
+        OnPropertyChanged(nameof(IsAudioStopped));
+        OnPropertyChanged(nameof(AudioEngineToggleToolTip));
+    }
 
     [ObservableProperty]
     public partial float DspLoadPercent { get; private set; }
@@ -74,6 +91,17 @@ public sealed partial class AudioSettingsViewModel : ViewModelBase
     [ObservableProperty]
     public partial bool AutoDegradeEnabled { get; set; } = true;
 
+    public string ReverbToggleToolTip => IsReverbEnabled
+        ? "Réverbération active — cliquer pour désactiver"
+        : "Réverbération désactivée — cliquer pour activer";
+
+    public string AutoDegradeToolTip => AutoDegradeEnabled
+        ? "Dégradation gracieuse automatique active (> 75 % DSP) — cliquer pour désactiver"
+        : "Dégradation gracieuse automatique désactivée — cliquer pour activer";
+
+    partial void OnAutoDegradeEnabledChanged(bool value) =>
+        OnPropertyChanged(nameof(AutoDegradeToolTip));
+
     [ObservableProperty]
     public partial string DegradationAlert { get; private set; } = string.Empty;
 
@@ -85,6 +113,25 @@ public sealed partial class AudioSettingsViewModel : ViewModelBase
     public uint FrameSize { get; } = 512;
 
     public double BufferLatencyMs => (double)FrameSize / SampleRate * 1000.0;
+
+    partial void OnSelectedOutputDeviceChanged(AudioDeviceDescriptor? value)
+    {
+        OnPropertyChanged(nameof(OutputDeviceToolTip));
+        if (_suppressDeviceSync || !IsAudioRunning || value is null)
+        {
+            return;
+        }
+
+        try
+        {
+            _audioEngine.StopAudio();
+            StartAudio();
+        }
+        catch (InvalidOperationException ex)
+        {
+            ErrorMessage = ex.Message;
+        }
+    }
 
     partial void OnSelectedReverbPluginChanged(ReverbPluginDescriptor? value)
     {
@@ -118,6 +165,7 @@ public sealed partial class AudioSettingsViewModel : ViewModelBase
     partial void OnIsReverbEnabledChanged(bool value)
     {
         OnPropertyChanged(nameof(ReverbToggleLabel));
+        OnPropertyChanged(nameof(ReverbToggleToolTip));
         try
         {
             _audioEngine.SetReverbWetMix(value ? ReverbWetMix : 0f);
@@ -165,13 +213,27 @@ public sealed partial class AudioSettingsViewModel : ViewModelBase
         ClearMessages();
         try
         {
-            OutputDevices.Clear();
-            foreach (AudioDeviceDescriptor dev in _audioEngine.GetOutputDevices())
+            AudioDeviceDescriptor? previousDevice = SelectedOutputDevice;
+            _suppressDeviceSync = true;
+            try
             {
-                OutputDevices.Add(dev);
-            }
+                OutputDevices.Clear();
+                foreach (AudioDeviceDescriptor dev in _audioEngine.GetOutputDevices())
+                {
+                    OutputDevices.Add(dev);
+                }
 
-            SelectedOutputDevice ??= OutputDevices.FirstOrDefault(d => d.IsDefault) ?? OutputDevices.FirstOrDefault();
+                SelectedOutputDevice = (previousDevice is not null
+                        ? OutputDevices.FirstOrDefault(d => d.Index == previousDevice.Index
+                            || string.Equals(d.Name, previousDevice.Name, StringComparison.OrdinalIgnoreCase))
+                        : null)
+                    ?? OutputDevices.FirstOrDefault(d => d.IsDefault)
+                    ?? OutputDevices.FirstOrDefault();
+            }
+            finally
+            {
+                _suppressDeviceSync = false;
+            }
 
             ReverbPlugins.Clear();
             foreach (ReverbPluginDescriptor plugin in _audioEngine.GetReverbPlugins())
@@ -218,6 +280,19 @@ public sealed partial class AudioSettingsViewModel : ViewModelBase
         _audioEngine.StopAudio();
         IsAudioRunning = false;
         StatusMessage = "Sortie audio arrêtée.";
+    }
+
+    [RelayCommand]
+    public void ToggleAudio()
+    {
+        if (IsAudioRunning)
+        {
+            StopAudio();
+        }
+        else
+        {
+            StartAudio();
+        }
     }
 
     [RelayCommand]

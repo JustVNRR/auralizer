@@ -20,6 +20,24 @@ public sealed record SceneExternalContext(
     ReverbMode ReverbMode,
     float ReverbWetMix);
 
+public enum StageCatalogItemKind
+{
+    ConcertPreset = 0,
+    SoloSource = 1,
+}
+
+public sealed record SceneStageCatalogItem(
+    StageCatalogItemKind Kind,
+    string DisplayName,
+    string Subtitle,
+    string? WorkGroup,
+    AudioSource? Source)
+{
+    public string KindBadge => Kind == StageCatalogItemKind.ConcertPreset ? "Concert" : "Solo";
+
+    public string SummaryLabel => $"{DisplayName} ({Subtitle})";
+}
+
 public sealed partial class Scene3DViewModel : ViewModelBase
 {
     private const double EngineSampleRate = 48000.0;
@@ -38,7 +56,9 @@ public sealed partial class Scene3DViewModel : ViewModelBase
     private readonly Dictionary<string, VisualMeshData> _customGlbMeshes = new(StringComparer.OrdinalIgnoreCase);
 
     private List<AudioSource> _allCatalogSources = [];
-    private AcousticScene _domainScene;
+    private readonly AcousticScene _domainScene;
+    private VisualMeshData? _visualRoomMesh;
+    private VisualMeshData? _acousticRoomMesh;
     private uint _nextVoiceId = 1u;
     private long _roomMeshVersion;
     private bool _suppressSeekCallback;
@@ -79,6 +99,8 @@ public sealed partial class Scene3DViewModel : ViewModelBase
 
     public ObservableCollection<OrchestraWorkPreset> AvailablePresets { get; } = [];
 
+    public ObservableCollection<SceneStageCatalogItem> StageCatalogItems { get; } = [];
+
     public Func<SceneExternalContext>? ExternalContextProvider { get; set; }
 
     public Func<SceneDocument, Task>? ExternalContextRestorer { get; set; }
@@ -96,12 +118,28 @@ public sealed partial class Scene3DViewModel : ViewModelBase
     public partial OrchestraWorkPreset? SelectedPreset { get; set; }
 
     [ObservableProperty]
+    public partial SceneStageCatalogItem? SelectedStageCatalogItem { get; set; }
+
+    public string StageCatalogLoadToolTip => SelectedStageCatalogItem?.Kind == StageCatalogItemKind.SoloSource
+        ? "Placer cette source individuelle sur la scène"
+        : "Charger le concert sélectionné sur la scène";
+
+    partial void OnSelectedStageCatalogItemChanged(SceneStageCatalogItem? value) =>
+        OnPropertyChanged(nameof(StageCatalogLoadToolTip));
+
+    [ObservableProperty]
     public partial Room? ActiveRoom { get; private set; }
 
     [ObservableProperty]
     public partial VisualMeshData? ActiveRoomMesh { get; private set; }
 
     public long RoomMeshVersion => _roomMeshVersion;
+
+    public RoomStageZone? ActiveStageZone { get; private set; }
+
+    public float[] AcousticEdgeLines { get; private set; } = [];
+
+    public float[] ActiveRoomEdgeLines => ShowAcousticModel ? AcousticEdgeLines : [];
 
     public float[] MetricGridLines { get; private set; }
 
@@ -121,11 +159,24 @@ public sealed partial class Scene3DViewModel : ViewModelBase
 
     public bool IsOrbitMode => CameraMode == CameraMode.Orbit;
 
-    [ObservableProperty]
-    public partial bool ShowGrid { get; set; } = true;
+    public string CameraModeToolTip => IsOrbitMode
+        ? "Point de vue : Orbite — cliquer pour passer en 1re personne (V)"
+        : "Point de vue : 1re personne — cliquer pour passer en vue Orbite (V)";
+
+    public string AcousticModelToolTip => ShowAcousticModel
+        ? "Maquette acoustique (Embree) — cliquer pour afficher la maquette visuelle (M)"
+        : "Maquette visuelle — cliquer pour afficher la maquette acoustique (Embree) (M)";
 
     [ObservableProperty]
-    public partial bool RoomTranslucent { get; set; }
+    public partial bool ShowAcousticModel { get; set; }
+
+    public float StageSourceYawRadians => ActiveStageZone is { IsValid: true } stage
+        ? MathF.Atan2(stage.NormalizedForward.X, stage.NormalizedForward.Z)
+        : 0f;
+
+    public bool RoomTranslucent => CameraMode == CameraMode.Orbit;
+
+    public bool ShowGrid => CameraMode == CameraMode.Orbit;
 
     [ObservableProperty]
     public partial GizmoAxis HighlightedGizmoAxis { get; set; }
@@ -157,13 +208,40 @@ public sealed partial class Scene3DViewModel : ViewModelBase
     [ObservableProperty]
     public partial bool IsConcertPlaying { get; private set; }
 
+    public string ConcertPlayPauseToolTip =>
+        IsConcertPlaying ? "Mettre en pause (Espace)" : "Démarrer la lecture (Espace)";
+
+    partial void OnIsConcertPlayingChanged(bool value) =>
+        OnPropertyChanged(nameof(ConcertPlayPauseToolTip));
+
     [ObservableProperty]
     public partial bool IsExportingWav { get; private set; }
+
+    [ObservableProperty]
+    public partial bool IsLoadingConcert { get; private set; }
+
+    [ObservableProperty]
+    public partial double LoadingProgress { get; private set; }
+
+    [ObservableProperty]
+    public partial bool IsFullScreen { get; set; }
+
+    public bool IsBusy => IsLoadingConcert || IsExportingWav;
+
+    partial void OnIsExportingWavChanged(bool value) =>
+        OnPropertyChanged(nameof(IsBusy));
+
+    partial void OnIsLoadingConcertChanged(bool value) =>
+        OnPropertyChanged(nameof(IsBusy));
 
     public string ConcertTimeLabel =>
         $"{FormatTime(ConcertPositionSeconds)} / {FormatTime(ConcertDurationSeconds)}";
 
     public event Action? ViewportInvalidated;
+
+    public event Action? CameraPoseChanged;
+
+    public void NotifyCameraPoseChanged() => CameraPoseChanged?.Invoke();
 
     partial void OnCatalogSearchQueryChanged(string value) => ApplyCatalogFilter();
 
@@ -193,14 +271,36 @@ public sealed partial class Scene3DViewModel : ViewModelBase
     partial void OnCameraModeChanged(CameraMode value)
     {
         Camera.Mode = value;
+        if (value == CameraMode.Orbit)
+        {
+            Camera.FrameOrbitOverListener(GetActiveRoomBounds());
+        }
+
         OnPropertyChanged(nameof(IsFirstPersonMode));
         OnPropertyChanged(nameof(IsOrbitMode));
+        OnPropertyChanged(nameof(CameraModeToolTip));
+        OnPropertyChanged(nameof(RoomTranslucent));
+        OnPropertyChanged(nameof(ShowGrid));
         ViewportInvalidated?.Invoke();
     }
 
-    partial void OnShowGridChanged(bool value) => ViewportInvalidated?.Invoke();
+    partial void OnShowAcousticModelChanged(bool value)
+    {
+        OnPropertyChanged(nameof(AcousticModelToolTip));
+        VisualMeshData? nextMesh = value && _acousticRoomMesh is not null
+            ? _acousticRoomMesh
+            : _visualRoomMesh;
+        if (nextMesh is null)
+        {
+            return;
+        }
 
-    partial void OnRoomTranslucentChanged(bool value) => ViewportInvalidated?.Invoke();
+        ActiveRoomMesh = nextMesh;
+        _roomMeshVersion++;
+        UpdateRoomHudLabel();
+        OnPropertyChanged(nameof(ActiveRoomEdgeLines));
+        ViewportInvalidated?.Invoke();
+    }
 
     partial void OnSelectedPlacedSourceChanged(SceneSourceItemViewModel? value)
     {
@@ -229,9 +329,40 @@ public sealed partial class Scene3DViewModel : ViewModelBase
         SelectedPreset = previousWork is not null
             ? AvailablePresets.FirstOrDefault(p => string.Equals(p.WorkGroup, previousWork, StringComparison.OrdinalIgnoreCase))
             : AvailablePresets.FirstOrDefault();
+
+        string? prevStageWork = SelectedStageCatalogItem?.WorkGroup;
+        Guid? prevStageSourceId = SelectedStageCatalogItem?.Source?.Id;
+
+        StageCatalogItems.Clear();
+        foreach (OrchestraWorkPreset preset in AvailablePresets)
+        {
+            StageCatalogItems.Add(new SceneStageCatalogItem(
+                StageCatalogItemKind.ConcertPreset,
+                preset.DisplayName,
+                string.Format(CultureInfo.InvariantCulture, "{0} pistes · {1:F0} s", preset.TrackCount, preset.DurationSeconds),
+                preset.WorkGroup,
+                Source: null));
+        }
+
+        foreach (AudioSource solo in _allCatalogSources
+            .Where(s => string.IsNullOrWhiteSpace(s.WorkGroup))
+            .OrderBy(s => s.Name, StringComparer.OrdinalIgnoreCase))
+        {
+            StageCatalogItems.Add(new SceneStageCatalogItem(
+                StageCatalogItemKind.SoloSource,
+                solo.Name,
+                string.Format(CultureInfo.InvariantCulture, "{0} · {1:F0} s", solo.Category, solo.Format.DurationSeconds),
+                WorkGroup: null,
+                solo));
+        }
+
+        SelectedStageCatalogItem = StageCatalogItems.FirstOrDefault(item =>
+                (prevStageWork is not null && string.Equals(item.WorkGroup, prevStageWork, StringComparison.OrdinalIgnoreCase))
+                || (prevStageSourceId is { } srcId && item.Source?.Id == srcId))
+            ?? StageCatalogItems.FirstOrDefault();
     }
 
-    public async Task LoadRoomVisualAsync(Room room)
+    public async Task LoadRoomVisualAsync(Room room, bool frameCamera = true)
     {
         ArgumentNullException.ThrowIfNull(room);
         ClearMessages();
@@ -239,16 +370,63 @@ public sealed partial class Scene3DViewModel : ViewModelBase
         try
         {
             IReadOnlyList<AcousticMaterial> materials = await _materialRepository.GetAllAsync().ConfigureAwait(true);
-            Dictionary<int, string> colorsById = materials
-                .Where(m => !string.IsNullOrWhiteSpace(m.ColorHex))
+            Dictionary<int, string> visualColorsById = materials
+                .Where(m => !string.IsNullOrWhiteSpace(m.ColorHex)
+                    && !string.Equals(m.ColorHex.Trim(), "#FFFFFF", StringComparison.OrdinalIgnoreCase))
                 .GroupBy(m => m.CatalogMaterialId)
                 .ToDictionary(g => g.Key, g => g.First().ColorHex!);
 
-            string path = File.Exists(room.VisualModelPath)
+            Dictionary<int, string> acousticColorsById = materials
+                .GroupBy(m => m.CatalogMaterialId)
+                .ToDictionary(
+                    g => g.Key,
+                    g =>
+                    {
+                        AcousticMaterial material = g.First();
+                        (float low, float mid, float high) = material.Absorption.ToThreeBandAbsorption();
+                        return ProceduralMeshFactory.ComputeAcousticAbsorptionColorHex(
+                            (low + mid + high) / 3f,
+                            material.CatalogMaterialId);
+                    });
+
+            string visualPath = File.Exists(room.VisualModelPath)
                 ? room.VisualModelPath
                 : room.AcousticModelPath;
 
-            VisualMeshData mesh = await Task.Run(() => _visualMeshLoader.LoadMesh(path, colorsById)).ConfigureAwait(true);
+            VisualMeshData visualMesh = await Task.Run(() => _visualMeshLoader.LoadMesh(visualPath, visualColorsById))
+                .ConfigureAwait(true);
+
+            VisualMeshData acousticMesh;
+            float[] acousticEdges;
+            if (File.Exists(room.AcousticModelPath))
+            {
+                (acousticMesh, acousticEdges) = await Task.Run(() =>
+                {
+                    VisualMeshData mesh = _visualMeshLoader.LoadMesh(room.AcousticModelPath, acousticColorsById);
+                    float[] edges = ProceduralMeshFactory.BuildAcousticSurfaceEdgeLines(mesh);
+                    return (mesh, edges);
+                }).ConfigureAwait(true);
+            }
+            else
+            {
+                acousticMesh = visualMesh;
+                acousticEdges = await Task.Run(() => ProceduralMeshFactory.BuildAcousticSurfaceEdgeLines(visualMesh))
+                    .ConfigureAwait(true);
+            }
+
+            AcousticRoomGeometry? detectedGeometry = null;
+            if (!RoomStageResolver.IsKnownSeededHall(room.Name) && File.Exists(room.AcousticModelPath))
+            {
+                try
+                {
+                    detectedGeometry = await Task.Run(() => _roomGeometryLoader.LoadRoomGeometry(room.AcousticModelPath))
+                        .ConfigureAwait(true);
+                }
+                catch (Exception ex) when (ex is FileNotFoundException or InvalidDataException or InvalidOperationException or IOException)
+                {
+                    detectedGeometry = null;
+                }
+            }
 
             ActiveRoom = room;
             _suppressQuickRoomLoad = true;
@@ -261,20 +439,23 @@ public sealed partial class Scene3DViewModel : ViewModelBase
                 _suppressQuickRoomLoad = false;
             }
 
-            ActiveRoomMesh = mesh;
+            _visualRoomMesh = visualMesh;
+            _acousticRoomMesh = acousticMesh;
+            AcousticEdgeLines = acousticEdges;
+            ActiveRoomMesh = ShowAcousticModel ? acousticMesh : visualMesh;
             _roomMeshVersion++;
-            MetricGridLines = ProceduralMeshFactory.BuildMetricGridLines(mesh.Bounds);
-            _domainScene = new AcousticScene(Guid.NewGuid(), room.Name, room.Id, _domainScene.UserProfileId);
+            OnPropertyChanged(nameof(ActiveRoomEdgeLines));
+            ActiveStageZone = RoomStageResolver.ResolveStage(room.Name, visualMesh.Bounds, detectedGeometry, materials);
+            MetricGridLines = ProceduralMeshFactory.BuildMetricGridLines(visualMesh.Bounds, ActiveStageZone);
+            _domainScene.SetRoom(room.Name, room.Id);
 
-            Camera.FrameRoom(mesh.Bounds);
-            ApplyListenerTransform(Camera.GetListenerTransform());
+            if (frameCamera)
+            {
+                Camera.FrameRoom(visualMesh.Bounds, ActiveStageZone);
+                ApplyListenerTransform(Camera.GetListenerTransform());
+            }
 
-            RoomHudLabel = string.Format(
-                CultureInfo.InvariantCulture,
-                "{0} — {1} triangles — {2:F0} m³",
-                room.Name,
-                mesh.TotalTriangleCount,
-                room.ApproximateVolumeM3);
+            UpdateRoomHudLabel();
             StatusMessage = $"Scène 3D prête pour '{room.Name}'.";
             ViewportInvalidated?.Invoke();
         }
@@ -326,6 +507,39 @@ public sealed partial class Scene3DViewModel : ViewModelBase
         return item;
     }
 
+    public async Task<SceneSourceItemViewModel> AddSourceToSceneAsync(AudioSource source, Vector3D? position = null)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        ClearMessages();
+
+        Vector3D spawnPos = position ?? ComputeDefaultSpawnPosition();
+        StatusMessage = $"Chargement de la source '{source.Name}'…";
+        await Task.Yield();
+
+        SceneSourceItemViewModel item = await AddSourceInternalAsync(
+            source.Id,
+            source.Name,
+            source.AudioFilePath,
+            source.Category,
+            source.InstrumentType,
+            source.VisualModelPath,
+            spawnPos,
+            source.Format.DurationSeconds,
+            OrchestraPresetService.InferSectionColorHex(source.InstrumentType, source.Category, source.Name),
+            gainDb: 0f,
+            isPlaying: true,
+            isMuted: false,
+            isSolo: false,
+            loopPlayback: true);
+
+        LoadingProgress = 100.0;
+        SelectedPlacedSource = item;
+        RecalculateConcertDuration();
+        StatusMessage = $"Source '{source.Name}' placée en scène ({spawnPos.X:F2}, {spawnPos.Y:F2}, {spawnPos.Z:F2}).";
+        ViewportInvalidated?.Invoke();
+        return item;
+    }
+
     [RelayCommand]
     public void LoadSelectedOrchestraPreset()
     {
@@ -342,19 +556,146 @@ public sealed partial class Scene3DViewModel : ViewModelBase
         }
     }
 
+    [RelayCommand]
+    public async Task LoadSelectedStageCatalogItemAsync()
+    {
+        if (IsLoadingConcert)
+        {
+            return;
+        }
+
+        ClearMessages();
+        if (SelectedStageCatalogItem is null)
+        {
+            ErrorMessage = "Sélectionnez un concert ou une source à charger.";
+            return;
+        }
+
+        if (SelectedStageCatalogItem.Kind == StageCatalogItemKind.ConcertPreset &&
+            !string.IsNullOrWhiteSpace(SelectedStageCatalogItem.WorkGroup))
+        {
+            if (await LoadOrchestraPresetAsync(SelectedStageCatalogItem.WorkGroup) > 0)
+            {
+                ConcertPlayAll();
+            }
+
+            return;
+        }
+
+        if (SelectedStageCatalogItem.Source is { } soloSource)
+        {
+            IsLoadingConcert = true;
+            LoadingProgress = 0;
+            try
+            {
+                await AddSourceToSceneAsync(soloSource);
+            }
+            catch (Exception ex) when (ex is FileNotFoundException or InvalidOperationException or IOException)
+            {
+                ErrorMessage = $"Impossible de charger la source '{soloSource.Name}' : {ex.Message}";
+            }
+            finally
+            {
+                IsLoadingConcert = false;
+            }
+        }
+    }
+
+    public async Task<int> LoadOrchestraPresetAsync(string workGroup)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(workGroup);
+        if (IsLoadingConcert)
+        {
+            return 0;
+        }
+
+        ClearMessages();
+        IsLoadingConcert = true;
+        LoadingProgress = 0;
+
+        try
+        {
+            BoundingBox3D bounds = (_visualRoomMesh ?? ActiveRoomMesh)?.Bounds ?? ActiveRoom?.Bounds ?? BoundingBox3D.Empty;
+            RoomStageZone stage = ActiveStageZone ?? RoomStageResolver.ResolveStage(ActiveRoom?.Name, bounds);
+            VisualMeshData? stageMesh = _visualRoomMesh ?? ActiveRoomMesh;
+
+            IReadOnlyList<OrchestraDeskPlacement> layout = await Task.Run(() =>
+                OrchestraPresetService.BuildOrchestraLayoutOnStage(
+                    workGroup,
+                    _allCatalogSources,
+                    stage,
+                    bounds,
+                    (x, z, fallbackY) => RoomStageResolver.SampleStageFloorY(stageMesh, x, z, fallbackY)));
+
+            if (layout.Count == 0)
+            {
+                ErrorMessage = $"Aucune piste trouvée pour le concert '{workGroup}'.";
+                return 0;
+            }
+
+            ClearAllSources();
+            StatusMessage = $"Chargement du concert '{workGroup}' (0/{layout.Count})…";
+            await Task.Yield();
+
+            float defaultGainDb = layout.Count > 6 ? -6f : 0f;
+            for (int i = 0; i < layout.Count; i++)
+            {
+                OrchestraDeskPlacement desk = layout[i];
+                SceneSourceItemViewModel item = await AddSourceInternalAsync(
+                    desk.Source.Id,
+                    desk.Source.Name,
+                    desk.Source.AudioFilePath,
+                    desk.Source.Category,
+                    desk.Source.InstrumentType,
+                    desk.Source.VisualModelPath,
+                    desk.Position,
+                    desk.Source.Format.DurationSeconds,
+                    desk.ColorHex,
+                    gainDb: defaultGainDb,
+                    isPlaying: false,
+                    isMuted: false,
+                    isSolo: false,
+                    loopPlayback: true);
+
+                LoadingProgress = (i + 1) * 100.0 / layout.Count;
+                StatusMessage = $"Chargement du concert '{workGroup}' ({i + 1}/{layout.Count} : {item.Label})…";
+                await Task.Yield();
+            }
+
+            SelectedPlacedSource = PlacedSources.FirstOrDefault();
+            _audioEngine.ConcertSeek(0ul);
+            SetConcertPositionWithoutSeek(0.0);
+            RecalculateConcertDuration();
+            IsConcertPlaying = false;
+
+            StatusMessage = $"Concert '{workGroup}' déployé ({PlacedSources.Count} pupitres).";
+            ViewportInvalidated?.Invoke();
+            return PlacedSources.Count;
+        }
+        catch (Exception ex) when (ex is FileNotFoundException or InvalidOperationException or IOException)
+        {
+            ErrorMessage = $"Impossible de charger le concert '{workGroup}' : {ex.Message}";
+            return 0;
+        }
+        finally
+        {
+            IsLoadingConcert = false;
+        }
+    }
+
     public int LoadOrchestraPreset(string workGroup)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(workGroup);
         ClearMessages();
 
-        BoundingBox3D bounds = ActiveRoomMesh?.Bounds ?? ActiveRoom?.Bounds ?? BoundingBox3D.Empty;
-        Transform3D listener = Camera.GetListenerTransform();
-        IReadOnlyList<OrchestraDeskPlacement> layout = OrchestraPresetService.BuildOrchestraLayout(
+        BoundingBox3D bounds = (_visualRoomMesh ?? ActiveRoomMesh)?.Bounds ?? ActiveRoom?.Bounds ?? BoundingBox3D.Empty;
+        RoomStageZone stage = ActiveStageZone ?? RoomStageResolver.ResolveStage(ActiveRoom?.Name, bounds);
+        IReadOnlyList<OrchestraDeskPlacement> layout = OrchestraPresetService.BuildOrchestraLayoutOnStage(
             workGroup,
             _allCatalogSources,
+            stage,
             bounds,
-            listener.Position,
-            listener.Forward);
+            (x, z, fallbackY) => RoomStageResolver.SampleStageFloorY(_visualRoomMesh ?? ActiveRoomMesh, x, z, fallbackY));
 
         if (layout.Count == 0)
         {
@@ -417,21 +758,40 @@ public sealed partial class Scene3DViewModel : ViewModelBase
     [RelayCommand]
     public void RemoveSelectedSource()
     {
+        if (SelectedPlacedSource is not null)
+        {
+            RemoveSource(SelectedPlacedSource);
+        }
+    }
+
+    public void RemoveSource(SceneSourceItemViewModel target)
+    {
+        ArgumentNullException.ThrowIfNull(target);
         ClearMessages();
-        if (SelectedPlacedSource is null)
+        if (!PlacedSources.Contains(target))
         {
             return;
         }
 
-        SceneSourceItemViewModel target = SelectedPlacedSource;
+        bool wasSelected = ReferenceEquals(SelectedPlacedSource, target);
         _audioEngine.RemoveSource(target.EngineVoiceId);
         _domainScene.RemoveSource(target.PlacementId);
         PlacedSources.Remove(target);
-        SelectedPlacedSource = PlacedSources.FirstOrDefault();
+        if (wasSelected)
+        {
+            SelectedPlacedSource = PlacedSources.FirstOrDefault();
+        }
+
         RecalculateConcertDuration();
         StatusMessage = $"Source '{target.Label}' retirée de la scène.";
         ViewportInvalidated?.Invoke();
     }
+
+    [RelayCommand]
+    public void ToggleCameraMode() => CameraMode = IsFirstPersonMode ? CameraMode.Orbit : CameraMode.FirstPerson;
+
+    [RelayCommand]
+    public void ToggleAcousticModel() => ShowAcousticModel = !ShowAcousticModel;
 
     [RelayCommand]
     public void SetFirstPersonMode() => CameraMode = CameraMode.FirstPerson;
@@ -442,8 +802,7 @@ public sealed partial class Scene3DViewModel : ViewModelBase
     [RelayCommand]
     public void ResetCamera()
     {
-        BoundingBox3D bounds = ActiveRoomMesh?.Bounds ?? ActiveRoom?.Bounds ?? BoundingBox3D.Empty;
-        Camera.FrameRoom(bounds);
+        Camera.FrameRoom(GetActiveRoomBounds(), ActiveStageZone);
         ApplyListenerTransform(Camera.GetListenerTransform());
         ViewportInvalidated?.Invoke();
     }
@@ -476,6 +835,19 @@ public sealed partial class Scene3DViewModel : ViewModelBase
     }
 
     [RelayCommand]
+    public void ConcertTogglePlayPause()
+    {
+        if (IsConcertPlaying)
+        {
+            ConcertPauseAll();
+        }
+        else
+        {
+            ConcertPlayAll();
+        }
+    }
+
+    [RelayCommand]
     public void ConcertPlayAll()
     {
         _audioEngine.ConcertPlay();
@@ -486,7 +858,7 @@ public sealed partial class Scene3DViewModel : ViewModelBase
             _domainScene.SetSourcePlayback(item.PlacementId, true, item.IsMuted, item.IsSolo);
         }
 
-        StatusMessage = $"Lecture Concert démarrée ({PlacedSources.Count} piste(s)).";
+        StatusMessage = $"Lecture démarrée ({PlacedSources.Count} piste(s)).";
         ViewportInvalidated?.Invoke();
     }
 
@@ -501,7 +873,7 @@ public sealed partial class Scene3DViewModel : ViewModelBase
             _domainScene.SetSourcePlayback(item.PlacementId, false, item.IsMuted, item.IsSolo);
         }
 
-        StatusMessage = "Concert en pause.";
+        StatusMessage = "Lecture en pause.";
         ViewportInvalidated?.Invoke();
     }
 
@@ -517,7 +889,7 @@ public sealed partial class Scene3DViewModel : ViewModelBase
             _domainScene.SetSourcePlayback(item.PlacementId, false, item.IsMuted, item.IsSolo);
         }
 
-        StatusMessage = "Concert arrêté.";
+        StatusMessage = "Lecture arrêtée.";
         ViewportInvalidated?.Invoke();
     }
 
@@ -861,6 +1233,105 @@ public sealed partial class Scene3DViewModel : ViewModelBase
 
     public void RequestViewportRefresh() => ViewportInvalidated?.Invoke();
 
+    private SceneSourceItemViewModel CreateSourceItemViewModel(
+        Guid placementId,
+        Guid audioSourceId,
+        uint voiceId,
+        string label,
+        string audioFilePath,
+        string category,
+        string? instrumentType,
+        string? visualModelPath,
+        Vector3D position,
+        double durationSeconds,
+        string colorHex,
+        float gainDb,
+        bool isPlaying,
+        bool isMuted,
+        bool isSolo,
+        bool loopPlayback)
+    {
+        SceneSourceItemViewModel item = new(
+            placementId,
+            audioSourceId,
+            voiceId,
+            label,
+            audioFilePath,
+            category,
+            instrumentType,
+            visualModelPath,
+            position,
+            durationSeconds,
+            colorHex,
+            OnItemPositionChanged,
+            OnItemGainChanged,
+            OnItemPlaybackChanged,
+            RemoveSource,
+            OnItemDisplayChanged);
+
+        item.SetPlaybackWithoutNotify(isPlaying, isMuted, isSolo);
+        item.GainDb = gainDb;
+        item.LoopPlayback = loopPlayback;
+        return item;
+    }
+
+    private async Task<SceneSourceItemViewModel> AddSourceInternalAsync(
+        Guid audioSourceId,
+        string label,
+        string audioFilePath,
+        string category,
+        string? instrumentType,
+        string? visualModelPath,
+        Vector3D position,
+        double durationSeconds,
+        string colorHex,
+        float gainDb,
+        bool isPlaying,
+        bool isMuted,
+        bool isSolo,
+        bool loopPlayback)
+    {
+        SceneSourcePlacement placement = _domainScene.AddSource(audioSourceId, label, position);
+        uint voiceId = _nextVoiceId++;
+
+        try
+        {
+            await Task.Run(() =>
+            {
+                _audioEngine.AddSourceFromWav(voiceId, audioFilePath, position);
+                _audioEngine.SetSourceGainDb(voiceId, gainDb);
+                _audioEngine.SetSourcePlayback(voiceId, isPlaying, isMuted, isSolo, loopPlayback);
+            });
+        }
+        catch (Exception ex) when (ex is FileNotFoundException or InvalidOperationException or IOException)
+        {
+            _domainScene.RemoveSource(placement.Id);
+            ErrorMessage = $"Impossible de charger la source audio : {ex.Message}";
+            throw;
+        }
+
+        SceneSourceItemViewModel item = CreateSourceItemViewModel(
+            placement.Id,
+            audioSourceId,
+            voiceId,
+            label,
+            audioFilePath,
+            category,
+            instrumentType,
+            visualModelPath,
+            position,
+            durationSeconds,
+            colorHex,
+            gainDb,
+            isPlaying,
+            isMuted,
+            isSolo,
+            loopPlayback);
+
+        PlacedSources.Add(item);
+        return item;
+    }
+
     private SceneSourceItemViewModel AddSourceInternal(
         Guid audioSourceId,
         string label,
@@ -880,26 +1351,6 @@ public sealed partial class Scene3DViewModel : ViewModelBase
         SceneSourcePlacement placement = _domainScene.AddSource(audioSourceId, label, position);
         uint voiceId = _nextVoiceId++;
 
-        SceneSourceItemViewModel item = new(
-            placement.Id,
-            audioSourceId,
-            voiceId,
-            label,
-            audioFilePath,
-            category,
-            instrumentType,
-            visualModelPath,
-            position,
-            durationSeconds,
-            colorHex,
-            OnItemPositionChanged,
-            OnItemGainChanged,
-            OnItemPlaybackChanged);
-
-        item.SetPlaybackWithoutNotify(isPlaying, isMuted, isSolo);
-        item.GainDb = gainDb;
-        item.LoopPlayback = loopPlayback;
-
         try
         {
             _audioEngine.AddSourceFromWav(voiceId, audioFilePath, position);
@@ -913,9 +1364,30 @@ public sealed partial class Scene3DViewModel : ViewModelBase
             throw;
         }
 
+        SceneSourceItemViewModel item = CreateSourceItemViewModel(
+            placement.Id,
+            audioSourceId,
+            voiceId,
+            label,
+            audioFilePath,
+            category,
+            instrumentType,
+            visualModelPath,
+            position,
+            durationSeconds,
+            colorHex,
+            gainDb,
+            isPlaying,
+            isMuted,
+            isSolo,
+            loopPlayback);
+
         PlacedSources.Add(item);
         return item;
     }
+
+    private BoundingBox3D GetActiveRoomBounds() =>
+        (_visualRoomMesh ?? ActiveRoomMesh)?.Bounds ?? ActiveRoom?.Bounds ?? BoundingBox3D.Empty;
 
     private void RestoreListenerFromSnapshot(SceneListenerSnapshot snapshot)
     {
@@ -924,6 +1396,11 @@ public sealed partial class Scene3DViewModel : ViewModelBase
         Vector3D fwd = transform.Forward;
         Camera.YawRadians = MathF.Atan2(-fwd.X, -fwd.Z);
         Camera.PitchRadians = Math.Clamp(MathF.Asin(Math.Clamp(fwd.Y, -0.99f, 0.99f)), CameraController.MinPitchRadians, CameraController.MaxPitchRadians);
+        if (Camera.Mode == CameraMode.Orbit)
+        {
+            Camera.FrameOrbitOverListener(GetActiveRoomBounds());
+        }
+
         ApplyListenerTransform(transform);
     }
 
@@ -968,19 +1445,51 @@ public sealed partial class Scene3DViewModel : ViewModelBase
         ViewportInvalidated?.Invoke();
     }
 
+    private void OnItemDisplayChanged(SceneSourceItemViewModel _) => ViewportInvalidated?.Invoke();
+
     private Vector3D ComputeDefaultSpawnPosition()
     {
-        float floorY = ActiveRoomMesh is { } mesh && mesh.Bounds.Size.Length() > 1e-3f
+        int index = PlacedSources.Count;
+        float lateralOffset = ((index % 5) - 2) * 1.15f;
+
+        if (ActiveStageZone is { IsValid: true } stage)
+        {
+            Vector3D toBackstage = stage.NormalizedForward * -1f;
+            float clampedLateral = Math.Clamp(lateralOffset, -stage.WidthMeters * 0.42f, stage.WidthMeters * 0.42f);
+            float rowOffset = Math.Clamp(((index / 5) - 0.5f) * 1.1f, -stage.DepthMeters * 0.35f, stage.DepthMeters * 0.38f);
+            Vector3D stageSpawn = stage.Center
+                + (stage.AudienceRight * clampedLateral)
+                + (toBackstage * rowOffset);
+            float y = RoomStageResolver.SampleStageFloorY(_visualRoomMesh ?? ActiveRoomMesh, stageSpawn.X, stageSpawn.Z, stage.Center.Y);
+            return new Vector3D(MathF.Round(stageSpawn.X, 2), MathF.Round(y, 2), MathF.Round(stageSpawn.Z, 2));
+        }
+
+        float floorY = (_visualRoomMesh ?? ActiveRoomMesh) is { } mesh && mesh.Bounds.Size.Length() > 1e-3f
             ? mesh.Bounds.Min.Y
             : 0f;
 
         (Vector3 fwd, Vector3 right, _) = CoordinateSystemConverter.ComputeBasisFromYawPitch(Camera.YawRadians, 0f);
-        int index = PlacedSources.Count;
-        float lateralOffset = ((index % 5) - 2) * 1.15f;
         float depthOffset = 2.6f + ((index / 5) * 1.1f);
 
         Vector3 spawn = Camera.ListenerPosition + (fwd * depthOffset) + (right * lateralOffset);
         return new Vector3D(MathF.Round(spawn.X, 2), MathF.Round(floorY, 2), MathF.Round(spawn.Z, 2));
+    }
+
+    private void UpdateRoomHudLabel()
+    {
+        if (ActiveRoom is null || ActiveRoomMesh is null)
+        {
+            return;
+        }
+
+        string viewMode = ShowAcousticModel ? "Acoustique" : "Visuel";
+        RoomHudLabel = string.Format(
+            CultureInfo.InvariantCulture,
+            "{0} [{1}] — {2} triangles — {3:F0} m³",
+            ActiveRoom.Name,
+            viewMode,
+            ActiveRoomMesh.TotalTriangleCount,
+            ActiveRoom.ApproximateVolumeM3);
     }
 
     private void SyncListenerReadout()

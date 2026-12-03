@@ -13,6 +13,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase
     private readonly IAudioEnginePort _audioEngine;
     private readonly IDataSeeder _seeder;
     private readonly SeedOptions _seedOptions;
+    private bool _isRestoringSceneContext;
 
     public MainWindowViewModel(
         UsersViewModel users,
@@ -38,7 +39,10 @@ public sealed partial class MainWindowViewModel : ViewModelBase
         Rooms.ActiveRoomChanged += room =>
         {
             ActiveRoomSummary = $"Salle : {room.Name}";
-            _ = Scene3D.LoadRoomVisualAsync(room);
+            if (!_isRestoringSceneContext)
+            {
+                _ = Scene3D.LoadRoomVisualAsync(room);
+            }
         };
 
         Scene3D.ExternalContextProvider = () => new SceneExternalContext(
@@ -64,14 +68,6 @@ public sealed partial class MainWindowViewModel : ViewModelBase
         };
         Sources.ListenerTransformProvider = () => Scene3D.Camera.GetListenerTransform();
 
-        AudioSettings.PropertyChanged += (_, args) =>
-        {
-            if (args.PropertyName == nameof(AudioSettingsViewModel.IsAudioRunning))
-            {
-                OnPropertyChanged(nameof(AudioToggleButtonLabel));
-            }
-        };
-
         CurrentSectionViewModel = Scene3D;
         EngineSummary = string.Format(
             CultureInfo.InvariantCulture,
@@ -94,11 +90,41 @@ public sealed partial class MainWindowViewModel : ViewModelBase
     [ObservableProperty]
     public partial int SelectedSectionIndex { get; set; }
 
+    public bool IsScene3DSelected => SelectedSectionIndex == 0;
+
+    public bool IsRoomsSelected => SelectedSectionIndex == 1;
+
+    public bool IsSourcesSelected => SelectedSectionIndex == 2;
+
+    public bool IsUsersSelected => SelectedSectionIndex == 3;
+
     [ObservableProperty]
     public partial ViewModelBase CurrentSectionViewModel { get; private set; }
 
     [ObservableProperty]
     public partial bool IsDarkTheme { get; set; } = true;
+
+    public string ThemeToggleToolTip =>
+        IsDarkTheme ? "Passer en thème clair" : "Passer en thème sombre";
+
+    partial void OnIsDarkThemeChanged(bool value) =>
+        OnPropertyChanged(nameof(ThemeToggleToolTip));
+
+    [ObservableProperty]
+    public partial bool IsFullScreen { get; set; }
+
+    public string FullScreenToolTip =>
+        IsFullScreen ? "Quitter le plein écran (Échap / F11)" : "Mode plein écran (F11)";
+
+    partial void OnIsFullScreenChanged(bool value)
+    {
+        OnPropertyChanged(nameof(FullScreenToolTip));
+        Scene3D.IsFullScreen = value;
+        if (value && !IsScene3DSelected)
+        {
+            SelectScene3D();
+        }
+    }
 
     [ObservableProperty]
     public partial string EngineSummary { get; private set; } = string.Empty;
@@ -108,9 +134,6 @@ public sealed partial class MainWindowViewModel : ViewModelBase
 
     [ObservableProperty]
     public partial string ActiveRoomSummary { get; private set; } = "Salle : Aucune";
-
-    public string AudioToggleButtonLabel =>
-        AudioSettings.IsAudioRunning ? "🔊 Audio actif (Arrêter)" : "🔇 Démarrer l'audio";
 
     [ObservableProperty]
     public partial string GlobalStatusMessage { get; private set; } = "Initialisation...";
@@ -123,9 +146,13 @@ public sealed partial class MainWindowViewModel : ViewModelBase
             1 => Rooms,
             2 => Sources,
             3 => Users,
-            4 => AudioSettings,
             _ => Scene3D,
         };
+
+        OnPropertyChanged(nameof(IsScene3DSelected));
+        OnPropertyChanged(nameof(IsRoomsSelected));
+        OnPropertyChanged(nameof(IsSourcesSelected));
+        OnPropertyChanged(nameof(IsUsersSelected));
 
         if (value == 0)
         {
@@ -140,6 +167,18 @@ public sealed partial class MainWindowViewModel : ViewModelBase
     }
 
     [RelayCommand]
+    public void SelectScene3D() => SelectedSectionIndex = 0;
+
+    [RelayCommand]
+    public void SelectRooms() => SelectedSectionIndex = 1;
+
+    [RelayCommand]
+    public void SelectSources() => SelectedSectionIndex = 2;
+
+    [RelayCommand]
+    public void SelectUsers() => SelectedSectionIndex = 3;
+
+    [RelayCommand]
     public void ToggleTheme()
     {
         IsDarkTheme = !IsDarkTheme;
@@ -150,17 +189,12 @@ public sealed partial class MainWindowViewModel : ViewModelBase
     }
 
     [RelayCommand]
-    public void ToggleAudio()
-    {
-        if (AudioSettings.IsAudioRunning)
-        {
-            AudioSettings.StopAudio();
-        }
-        else
-        {
-            AudioSettings.StartAudio();
-        }
-    }
+    public void ToggleFullScreen() =>
+        IsFullScreen = !IsFullScreen;
+
+    [RelayCommand]
+    public void ExitFullScreen() =>
+        IsFullScreen = false;
 
     public async Task InitializeAsync()
     {
@@ -250,7 +284,17 @@ public sealed partial class MainWindowViewModel : ViewModelBase
             if (matchedRoom is not null)
             {
                 Rooms.SelectedRoom = matchedRoom;
-                await Rooms.LoadRoomIntoEngineAsync(matchedRoom).ConfigureAwait(true);
+                _isRestoringSceneContext = true;
+                try
+                {
+                    await Rooms.LoadRoomIntoEngineAsync(matchedRoom).ConfigureAwait(true);
+                }
+                finally
+                {
+                    _isRestoringSceneContext = false;
+                }
+
+                await Scene3D.LoadRoomVisualAsync(matchedRoom, frameCamera: false).ConfigureAwait(true);
             }
         }
 

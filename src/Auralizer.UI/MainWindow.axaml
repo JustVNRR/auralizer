@@ -4,12 +4,27 @@
         xmlns:views="using:Auralizer.UI.Views"
         x:Class="Auralizer.UI.MainWindow"
         x:DataType="vm:MainWindowViewModel"
-        Title="Auralizer — Binaural Acoustic Studio"
-        Width="1220"
-        Height="760"
-        MinWidth="960"
-        MinHeight="620"
+        Title="Auralizer"
+        Icon="/Assets/auralizer.ico"
+        Width="1380"
+        Height="820"
+        MinWidth="1120"
+        MinHeight="680"
         WindowStartupLocation="CenterScreen">
+  <Window.KeyBindings>
+    <KeyBinding Gesture="F11" Command="{Binding ToggleFullScreenCommand}" />
+    <KeyBinding Gesture="Escape" Command="{Binding ExitFullScreenCommand}" />
+  </Window.KeyBindings>
+
+  <Window.Styles>
+    <Style Selector="Grid.busy">
+      <Setter Property="Cursor" Value="Wait" />
+    </Style>
+    <Style Selector="ContentControl.fullscreen">
+      <Setter Property="Padding" Value="0" />
+    </Style>
+  </Window.Styles>
+
   <Window.DataTemplates>
     <DataTemplate DataType="vm:UsersViewModel">
       <views:UsersView />
@@ -20,61 +35,164 @@
     <DataTemplate DataType="vm:SourcesViewModel">
       <views:SourcesView />
     </DataTemplate>
-    <DataTemplate DataType="vm:AudioSettingsViewModel">
-      <views:AudioSettingsView />
-    </DataTemplate>
     <DataTemplate DataType="vm:Scene3DViewModel">
       <views:Scene3DView />
     </DataTemplate>
   </Window.DataTemplates>
 
-  <Grid RowDefinitions="*,Auto">
-    <Grid ColumnDefinitions="230,*">
-      <!-- Navigation latérale -->
-      <Border Padding="16" BorderThickness="0,0,1,0"
-              BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}">
-        <Grid RowDefinitions="Auto,*,Auto" RowSpacing="16">
-          <StackPanel Spacing="4">
-            <TextBlock Text="Auralizer" FontSize="24" FontWeight="Bold" />
-            <TextBlock Text="{Binding EngineSummary}" FontSize="11" Opacity="0.65" TextWrapping="Wrap" />
-          </StackPanel>
+  <Grid RowDefinitions="*,Auto" Classes.busy="{Binding Scene3D.IsBusy}">
+    <Grid ColumnDefinitions="Auto,*">
+      <!-- Rail de navigation latéral -->
+      <Border Width="56" Padding="8,12" BorderThickness="0,0,1,0"
+              BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}"
+              IsVisible="{Binding !IsFullScreen}">
+        <StackPanel Spacing="8" HorizontalAlignment="Center">
+          <Button Width="38" Height="38" Padding="0"
+                  HorizontalContentAlignment="Center"
+                  VerticalContentAlignment="Center"
+                  Focusable="False"
+                  Command="{Binding ToggleThemeCommand}"
+                  ToolTip.Tip="{Binding ThemeToggleToolTip}">
+            <Panel Width="18" Height="18">
+              <PathIcon Width="18" Height="18"
+                        IsVisible="{Binding IsDarkTheme}"
+                        Data="M12,7A5,5 0 0,1 17,12A5,5 0 0,1 12,17A5,5 0 0,1 7,12A5,5 0 0,1 12,7M12,9A3,3 0 0,0 9,12A3,3 0 0,0 12,15A3,3 0 0,0 15,12A3,3 0 0,0 12,9M12,2L14.39,5.42C13.65,5.15 12.84,5 12,5C11.16,5 10.35,5.15 9.61,5.42L12,2M3.34,7L7.5,6.65C6.9,7.16 6.36,7.78 5.94,8.5C5.5,9.24 5.25,10 5.11,10.79L3.34,7M3.36,17L5.12,13.23C5.26,14 5.53,14.78 5.95,15.5C6.37,16.24 6.91,16.86 7.5,17.37L3.36,17M20.65,7L18.88,10.79C18.74,10 18.47,9.23 18.05,8.5C17.63,7.78 17.1,7.15 16.5,6.64L20.65,7M20.64,17L16.5,17.36C17.09,16.85 17.62,16.22 18.04,15.5C18.46,14.77 18.73,14 18.87,13.21L20.64,17M12,22L9.59,18.56C10.33,18.83 11.14,19 12,19C12.82,19 13.63,18.83 14.37,18.56L12,22Z" />
+              <PathIcon Width="18" Height="18"
+                        IsVisible="{Binding !IsDarkTheme}"
+                        Data="M12,3A9,9 0 1,0 21,12C21,11.54 20.96,11.08 20.89,10.64A7,7 0 0,1 13.36,3.11C12.92,3.04 12.46,3 12,3Z" />
+            </Panel>
+          </Button>
 
-          <ListBox Grid.Row="1" SelectedIndex="{Binding SelectedSectionIndex}">
-            <ListBoxItem Content="Studio 3D (Écoute)" Padding="10,8" />
-            <ListBoxItem Content="Salles d'écoute" Padding="10,8" />
-            <ListBoxItem Content="Sources anéchoïques" Padding="10,8" />
-            <ListBoxItem Content="Utilisateurs &amp; HRTF" Padding="10,8" />
-            <ListBoxItem Content="Audio &amp; Réverbération" Padding="10,8" />
-          </ListBox>
+          <Button Width="38" Height="38" Padding="0"
+                  HorizontalContentAlignment="Center"
+                  VerticalContentAlignment="Center"
+                  Focusable="False"
+                  Command="{Binding ToggleFullScreenCommand}"
+                  Classes.accent="{Binding IsFullScreen}"
+                  ToolTip.Tip="{Binding FullScreenToolTip}">
+            <Panel Width="18" Height="18">
+              <PathIcon Width="18" Height="18"
+                        IsVisible="{Binding !IsFullScreen}"
+                        Data="M5,5H10V7H7V10H5V5M14,5H19V10H17V7H14V5M17,14H19V19H14V17H17V14M10,17V19H5V14H7V17H10Z" />
+              <PathIcon Width="18" Height="18"
+                        IsVisible="{Binding IsFullScreen}"
+                        Data="M14,14H19V16H16V19H14V14M5,14H10V19H8V16H5V14M8,5H10V10H5V8H8V5M19,8V10H14V5H16V8H19Z" />
+            </Panel>
+          </Button>
 
-          <StackPanel Grid.Row="2" Spacing="8">
-            <Button Content="{Binding AudioToggleButtonLabel}"
-                    Command="{Binding ToggleAudioCommand}"
-                    HorizontalAlignment="Stretch"
-                    HorizontalContentAlignment="Center"
-                    Classes="accent" />
-            <Button Content="Basculer thème Clair/Sombre"
-                    Command="{Binding ToggleThemeCommand}"
-                    HorizontalAlignment="Stretch"
-                    HorizontalContentAlignment="Center" />
-          </StackPanel>
-        </Grid>
+          <Border Height="1" Margin="4,4"
+                  Background="{DynamicResource SystemControlForegroundBaseLowBrush}" />
+
+          <Button Width="38" Height="38" Padding="0"
+                  HorizontalContentAlignment="Center"
+                  VerticalContentAlignment="Center"
+                  Focusable="False"
+                  Command="{Binding SelectScene3DCommand}"
+                  Classes.accent="{Binding IsScene3DSelected}"
+                  ToolTip.Tip="Scène sonore">
+            <PathIcon Width="18" Height="18"
+                      Data="M21,16.5C21,16.88 20.79,17.21 20.47,17.38L12.57,21.82C12.41,21.94 12.21,22 12,22C11.79,22 11.59,21.94 11.43,21.82L3.53,17.38C3.21,17.21 3,16.88 3,16.5V7.5C3,7.12 3.21,6.79 3.53,6.62L11.43,2.18C11.59,2.06 11.79,2 12,2C12.21,2 12.41,2.06 12.57,2.18L20.47,6.62C20.79,6.79 21,7.12 21,7.5V16.5M12,4.15L6.04,7.5L12,10.85L17.96,7.5L12,4.15M5,15.91L11,19.29V12.58L5,9.21V15.91M19,15.91V9.21L13,12.58V19.29L19,15.91Z" />
+          </Button>
+
+          <Button Width="38" Height="38" Padding="0"
+                  HorizontalContentAlignment="Center"
+                  VerticalContentAlignment="Center"
+                  Focusable="False"
+                  Command="{Binding SelectRoomsCommand}"
+                  Classes.accent="{Binding IsRoomsSelected}"
+                  ToolTip.Tip="Salles">
+            <PathIcon Width="18" Height="18"
+                      Data="M12,3L2,8V10H22V8L12,3M4,12V19H7V12H4M10.5,12V19H13.5V12H10.5M17,12V19H20V12H17M2,21H22V23H2V21Z" />
+          </Button>
+
+          <Button Width="38" Height="38" Padding="0"
+                  HorizontalContentAlignment="Center"
+                  VerticalContentAlignment="Center"
+                  Focusable="False"
+                  Command="{Binding SelectSourcesCommand}"
+                  Classes.accent="{Binding IsSourcesSelected}"
+                  ToolTip.Tip="Sources">
+            <PathIcon Width="18" Height="18"
+                      Data="M12,3V13.55C11.41,13.21 10.73,13 10,13A4,4 0 0,0 6,17A4,4 0 0,0 10,21A4,4 0 0,0 14,17V7H18V3H12Z" />
+          </Button>
+
+          <Button Width="38" Height="38" Padding="0"
+                  HorizontalContentAlignment="Center"
+                  VerticalContentAlignment="Center"
+                  Focusable="False"
+                  Command="{Binding SelectUsersCommand}"
+                  Classes.accent="{Binding IsUsersSelected}"
+                  ToolTip.Tip="Auditeurs">
+            <PathIcon Width="18" Height="18"
+                      Data="M12,1C7,1 3,5 3,10V17A3,3 0 0,0 6,20H9V12H5V10A7,7 0 0,1 12,3A7,7 0 0,1 19,10V12H15V20H18A3,3 0 0,0 21,17V10C21,5 17,1 12,1Z" />
+          </Button>
+        </StackPanel>
       </Border>
 
       <!-- Vue active -->
-      <ContentControl Grid.Column="1" Padding="24"
+      <ContentControl Grid.Column="1" Padding="18"
+                      Classes.fullscreen="{Binding IsFullScreen}"
                       Content="{Binding CurrentSectionViewModel}" />
     </Grid>
 
-    <!-- Barre de statut -->
-    <Border Grid.Row="1" Padding="16,8" BorderThickness="0,1,0,0"
-            BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}">
-      <Grid ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="20">
-        <TextBlock Text="{Binding GlobalStatusMessage}" FontSize="12" Opacity="0.85" VerticalAlignment="Center" />
+    <!-- Barre de statut & télémétrie CPU temps réel -->
+    <Border Grid.Row="1" Padding="16,7" BorderThickness="0,1,0,0"
+            BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}"
+            IsVisible="{Binding !IsFullScreen}">
+      <Grid ColumnDefinitions="*,Auto,Auto,Auto,Auto,Auto,Auto,Auto" ColumnSpacing="14">
+        <Grid Grid.Column="0" ColumnDefinitions="Auto,*" ColumnSpacing="10" VerticalAlignment="Center">
+          <Border Grid.Column="0" CornerRadius="4" Padding="6,2"
+                  Background="#33FFB300" BorderThickness="1" BorderBrush="#FFB300"
+                  IsVisible="{Binding AudioSettings.DegradationAlert, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
+            <StackPanel Orientation="Horizontal" Spacing="6">
+              <TextBlock Text="{Binding AudioSettings.DegradationAlert}" Foreground="#FFD54F"
+                         FontSize="11" VerticalAlignment="Center" />
+              <Button Content="Ignorer" Padding="6,1" FontSize="11" Height="22" Focusable="False"
+                      Command="{Binding AudioSettings.DismissDegradationAlertCommand}" />
+            </StackPanel>
+          </Border>
+          <TextBlock Grid.Column="1" Text="{Binding GlobalStatusMessage}" FontSize="12" Opacity="0.85"
+                     TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+        </Grid>
+
         <TextBlock Grid.Column="1" Text="{Binding ActiveUserSummary}" FontSize="12" Opacity="0.8" VerticalAlignment="Center" />
         <TextBlock Grid.Column="2" Text="{Binding ActiveRoomSummary}" FontSize="12" Opacity="0.8" VerticalAlignment="Center" />
-        <TextBlock Grid.Column="3" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center"
-                   Text="{Binding AudioSettings.DspLoadPercent, StringFormat={}DSP {0:F1} %}" />
+
+        <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center"
+                    ToolTip.Tip="Temps de réverbération estimé à 1 kHz">
+          <TextBlock Text="RT60" FontSize="12" Opacity="0.8" VerticalAlignment="Center" />
+          <TextBlock Width="42" TextAlignment="Right" FontSize="12" FontWeight="SemiBold"
+                     Opacity="0.9" VerticalAlignment="Center"
+                     Text="{Binding AudioSettings.EstimatedRt60Mid, StringFormat={}{0:F2} s}" />
+        </StackPanel>
+
+        <Border Grid.Column="4" Width="1" Height="16"
+                Background="{DynamicResource SystemControlForegroundBaseLowBrush}" />
+
+        <StackPanel Grid.Column="5" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center"
+                    ToolTip.Tip="{Binding AudioSettings.BufferLatencyMs, StringFormat={}Buffer 512 éch. / 48 kHz ({0:F1} ms)}">
+          <TextBlock Text="DSP" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center" />
+          <TextBlock Width="36" TextAlignment="Right" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center"
+                     Text="{Binding AudioSettings.DspLoadPercent, StringFormat={}{0:F0} %}" />
+          <ProgressBar Minimum="0" Maximum="100" Value="{Binding AudioSettings.DspLoadPercent}"
+                       Width="56" Height="6" MinWidth="0" Margin="2,0,0,0" VerticalAlignment="Center" />
+        </StackPanel>
+
+        <StackPanel Grid.Column="6" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+          <TextBlock Text="Réverb" FontSize="12" Opacity="0.85" VerticalAlignment="Center" />
+          <TextBlock Width="36" TextAlignment="Right" FontSize="12" Opacity="0.85" VerticalAlignment="Center"
+                     Text="{Binding AudioSettings.ReverbCpuPercent, StringFormat={}{0:F0} %}" />
+        </StackPanel>
+
+        <StackPanel Grid.Column="7" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+          <TextBlock Text="Rayons" FontSize="12" Opacity="0.8" VerticalAlignment="Center" />
+          <TextBlock Width="36" TextAlignment="Right" FontSize="12" Opacity="0.8" VerticalAlignment="Center"
+                     Text="{Binding AudioSettings.ActiveRays}" />
+          <TextBlock Text="·" FontSize="12" Opacity="0.6" VerticalAlignment="Center" />
+          <TextBlock Width="22" TextAlignment="Right" FontSize="12" Opacity="0.8" VerticalAlignment="Center"
+                     Text="{Binding AudioSettings.PlayingVoices}" />
+          <TextBlock Text="voix" FontSize="12" Opacity="0.8" VerticalAlignment="Center" />
+        </StackPanel>
       </Grid>
     </Border>
   </Grid>

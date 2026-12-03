@@ -164,7 +164,8 @@ public sealed class SceneViewportControl : OpenGlControlBase, ICustomHitTest, ID
                 tint,
                 emissive,
                 1.0f,
-                item.IsSelected));
+                item.IsSelected,
+                vm.StageSourceYawRadians));
         }
 
         Vector3? selectedOrigin = vm.SelectedPlacedSource is { } sel
@@ -186,7 +187,8 @@ public sealed class SceneViewportControl : OpenGlControlBase, ICustomHitTest, ID
             vm.Camera.YawRadians,
             vm.Camera.PitchRadians,
             selectedOrigin,
-            vm.HighlightedGizmoAxis);
+            vm.HighlightedGizmoAxis,
+            vm.ActiveRoomEdgeLines);
 
         _renderer.Render(fb, pixelW, pixelH, state);
     }
@@ -205,7 +207,11 @@ public sealed class SceneViewportControl : OpenGlControlBase, ICustomHitTest, ID
             return;
         }
 
-        if (IsMovementKey(e.Key))
+        bool ctrlOrAlt = e.KeyModifiers.HasFlag(KeyModifiers.Control) || e.KeyModifiers.HasFlag(KeyModifiers.Alt);
+        bool isArrowOrModifier = e.Key is Key.Up or Key.Down or Key.Left or Key.Right or
+            Key.LeftCtrl or Key.RightCtrl or Key.LeftShift or Key.RightShift;
+
+        if ((!ctrlOrAlt || isArrowOrModifier) && IsMovementKey(e.Key))
         {
             _pressedKeys.Add(e.Key);
             e.Handled = true;
@@ -295,7 +301,12 @@ public sealed class SceneViewportControl : OpenGlControlBase, ICustomHitTest, ID
         }
 
         IEnumerable<PickableSource> pickables = vm.PlacedSources.Select(s =>
-            new PickableSource(s.PlacementId, new Vector3(s.PosX, s.PosY + 0.45f, s.PosZ), 0.55f));
+        {
+            BoundingBox3D bounds = vm.ResolveSourceVisualMesh(s).Bounds;
+            float midY = Math.Clamp(bounds.Center.Y, 0.35f, 1.15f);
+            float radius = Math.Clamp(bounds.Size.Length() * 0.42f, 0.48f, 0.88f);
+            return new PickableSource(s.PlacementId, new Vector3(s.PosX, s.PosY + midY, s.PosZ), radius);
+        });
 
         Guid? pickedId = RayPicking.PickSource(ray, pickables);
         vm.SelectSourceById(pickedId);
@@ -543,7 +554,7 @@ public sealed class SceneViewportControl : OpenGlControlBase, ICustomHitTest, ID
             right -= 1f;
         }
 
-        if (_pressedKeys.Contains(Key.Space) || _pressedKeys.Contains(Key.E))
+        if (_pressedKeys.Contains(Key.E))
         {
             vertical += 1f;
         }
@@ -601,13 +612,14 @@ public sealed class SceneViewportControl : OpenGlControlBase, ICustomHitTest, ID
         if (_glReady && IsVisible)
         {
             RequestNextFrameRendering();
+            _subscribedVm?.NotifyCameraPoseChanged();
         }
     }
 
     private static bool IsMovementKey(Key key) => key is
         Key.W or Key.Z or Key.S or Key.A or Key.Q or Key.D or
         Key.Up or Key.Down or Key.Left or Key.Right or
-        Key.Space or Key.E or Key.LeftCtrl or Key.RightCtrl or Key.C or
+        Key.E or Key.LeftCtrl or Key.RightCtrl or Key.C or
         Key.LeftShift or Key.RightShift;
 
     private static Vector3 AxisToVector(GizmoAxis axis) => axis switch

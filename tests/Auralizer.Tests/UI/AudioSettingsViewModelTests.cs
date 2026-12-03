@@ -23,6 +23,11 @@ public sealed class AudioSettingsViewModelTests
         Assert.True(vm.IsAudioRunning);
         Assert.True(engine.IsAudioStarted);
 
+        AudioDeviceDescriptor secondaryDevice = vm.OutputDevices[1];
+        vm.SelectedOutputDevice = secondaryDevice;
+        Assert.True(vm.IsAudioRunning);
+        Assert.Contains(secondaryDevice.Name, vm.StatusMessage, StringComparison.Ordinal);
+
         vm.SelectedReverbPlugin = vm.ReverbPlugins.Single(p => p.PluginId == "fdn_light");
         Assert.Equal([ReverbMode.Parametric], vm.AvailableReverbModes);
         Assert.Equal(ReverbMode.Parametric, vm.SelectedReverbMode);

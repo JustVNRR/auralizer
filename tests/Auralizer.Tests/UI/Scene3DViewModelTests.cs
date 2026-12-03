@@ -185,6 +185,378 @@ public sealed class Scene3DViewModelTests : IDisposable
         Assert.Equal(48000, wavInfo.SampleRate);
     }
 
+    [Fact]
+    public void SceneSourceItemDecimalInputsUpdatePositionAndSyncFromExternalMove()
+    {
+        int positionCallbacks = 0;
+        SceneSourceItemViewModel item = new(
+            Guid.NewGuid(),
+            Guid.NewGuid(),
+            42u,
+            "Violon 1",
+            "violin.wav",
+            "Strings",
+            "Violin",
+            null,
+            new Vector3D(1f, 2f, 3f),
+            positionChanged: _ => positionCallbacks++);
+
+        item.PosXInput = 1.25m;
+        item.PosYInput = 1.75m;
+        item.PosZInput = 2.5m;
+
+        Assert.Equal(1.25f, item.PosX);
+        Assert.Equal(1.75f, item.PosY);
+        Assert.Equal(2.5f, item.PosZ);
+        Assert.Equal(3, positionCallbacks);
+
+        item.PosXInput = null;
+        Assert.Equal(1.25f, item.PosX);
+        Assert.Equal(3, positionCallbacks);
+
+        List<string?> changedProperties = [];
+        item.PropertyChanged += (_, args) => changedProperties.Add(args.PropertyName);
+
+        item.SetPositionWithoutNotify(new Vector3D(-4.5f, 0.5f, 6.25f));
+
+        Assert.Equal(-4.5m, item.PosXInput);
+        Assert.Equal(0.5m, item.PosYInput);
+        Assert.Equal(6.25m, item.PosZInput);
+        Assert.Contains(nameof(SceneSourceItemViewModel.PosXInput), changedProperties);
+        Assert.Contains(nameof(SceneSourceItemViewModel.PosYInput), changedProperties);
+        Assert.Contains(nameof(SceneSourceItemViewModel.PosZInput), changedProperties);
+        Assert.Equal(3, positionCallbacks);
+
+        item.IncrementPosXCommand.Execute(null);
+        item.DecrementPosYCommand.Execute(null);
+        item.IncrementPosZCommand.Execute(null);
+
+        Assert.Equal(-4.25f, item.PosX);
+        Assert.Equal(-4.25m, item.PosXInput);
+        Assert.Equal(0.25f, item.PosY);
+        Assert.Equal(0.25m, item.PosYInput);
+        Assert.Equal(6.5f, item.PosZ);
+        Assert.Equal(6.5m, item.PosZInput);
+        Assert.Equal(6, positionCallbacks);
+    }
+
+    [Fact]
+    public async Task RequestRemoveCommandRemovesSpecificSourceEvenWhenUnselected()
+    {
+        string roomGlb = Path.Combine(_tempDir, "hall_remove.glb");
+        string wav1 = Path.Combine(_tempDir, "v1.wav");
+        string wav2 = Path.Combine(_tempDir, "v2.wav");
+        SharpGltfRoomGeometryLoaderTests.WriteSyntheticBoxRoomGlb(roomGlb, width: 12f, height: 5f, depth: 12f);
+        WavMetadataReaderTests.WriteSyntheticWav(wav1, 48000, 1, 16, 1.0);
+        WavMetadataReaderTests.WriteSyntheticWav(wav2, 48000, 1, 16, 1.0);
+
+        await using AuralizerDbContext db = CreateDb();
+        SqliteAcousticMaterialRepository matRepo = new(db);
+        SqliteAudioSourceRepository srcRepo = new(db);
+        SharpGltfRoomGeometryLoader geometryLoader = new();
+        AudioSourceService srcService = new(srcRepo, new WavMetadataReader());
+        RoomService roomService = new(new SqliteRoomRepository(db), geometryLoader);
+
+        Room room = await roomService.ImportFromGlbAsync("Salle", "Desc", roomGlb, roomGlb);
+        await srcService.ImportWavAsync("Violon 1", wav1, null, "Strings", null, "Violin");
+        await srcService.ImportWavAsync("Violon 2", wav2, null, "Strings", null, "Violin");
+
+        using FakeAudioEnginePort engine = new();
+        FakeFilePickerService picker = new();
+        Scene3DViewModel vm = new(
+            engine,
+            new SharpGltfVisualMeshLoader(),
+            matRepo,
+            srcService,
+            new OrchestraPresetService(),
+            new JsonSceneFileStore(),
+            new BinauralWavExporter(() => new FakeAudioEnginePort()),
+            picker,
+            geometryLoader);
+
+        await vm.LoadCatalogAsync();
+        await vm.LoadRoomVisualAsync(room);
+
+        vm.SelectedCatalogSource = vm.CatalogSources[0];
+        vm.AddSelectedCatalogSource();
+        vm.SelectedCatalogSource = vm.CatalogSources[1];
+        vm.AddSelectedCatalogSource();
+
+        Assert.Equal(2, vm.PlacedSources.Count);
+        SceneSourceItemViewModel first = vm.PlacedSources[0];
+        SceneSourceItemViewModel second = vm.PlacedSources[1];
+        vm.SelectedPlacedSource = first;
+
+        second.RequestRemoveCommand.Execute(null);
+
+        SceneSourceItemViewModel remaining = Assert.Single(vm.PlacedSources);
+        Assert.Same(first, remaining);
+        Assert.Same(first, vm.SelectedPlacedSource);
+        Assert.Equal(second.EngineVoiceId, engine.LastRemovedSourceId);
+    }
+
+    [Fact]
+    public async Task SwitchingRoomAndReloadingScenePreservesSourcesAndListener()
+    {
+        string roomAGlb = Path.Combine(_tempDir, "room_a.glb");
+        string roomBGlb = Path.Combine(_tempDir, "room_b.glb");
+        string wavPath = Path.Combine(_tempDir, "violin.wav");
+        SharpGltfRoomGeometryLoaderTests.WriteSyntheticBoxRoomGlb(roomAGlb, width: 30f, height: 10f, depth: 30f);
+        SharpGltfRoomGeometryLoaderTests.WriteSyntheticBoxRoomGlb(roomBGlb, width: 14f, height: 6f, depth: 14f);
+        WavMetadataReaderTests.WriteSyntheticWav(wavPath, 48000, 1, 16, 1.5);
+
+        await using AuralizerDbContext db = CreateDb();
+        SqliteAcousticMaterialRepository matRepo = new(db);
+        SqliteAudioSourceRepository srcRepo = new(db);
+        SharpGltfRoomGeometryLoader geometryLoader = new();
+        AudioSourceService srcService = new(srcRepo, new WavMetadataReader());
+        RoomService roomService = new(new SqliteRoomRepository(db), geometryLoader);
+
+        Room roomA = await roomService.ImportFromGlbAsync("Salle A", "Grande salle", roomAGlb, roomAGlb);
+        Room roomB = await roomService.ImportFromGlbAsync("Salle B", "Studio", roomBGlb, roomBGlb);
+        AudioSource source = await srcService.ImportWavAsync("Violon", wavPath, null, "Strings", null, "Violin");
+
+        using FakeAudioEnginePort engine = new();
+        FakeFilePickerService picker = new();
+        Scene3DViewModel vm = new(
+            engine,
+            new SharpGltfVisualMeshLoader(),
+            matRepo,
+            srcService,
+            new OrchestraPresetService(),
+            new JsonSceneFileStore(),
+            new BinauralWavExporter(() => new FakeAudioEnginePort()),
+            picker,
+            geometryLoader);
+
+        await vm.LoadCatalogAsync();
+        await vm.LoadRoomVisualAsync(roomA);
+
+        SceneSourceItemViewModel placed = vm.AddSourceToScene(source, new Vector3D(-11.94827f, 0.25f, 4.12345f));
+        Assert.Equal(-11.95m, placed.PosXInput);
+
+        // Changement de salle avec une source déjà placée : aucune perte de placement dans _domainScene.
+        await vm.LoadRoomVisualAsync(roomB);
+        placed.IncrementPosXCommand.Execute(null);
+        placed.GainDb = -4.5f;
+        placed.IsMuted = true;
+        Assert.Equal(-11.698f, placed.PosX, precision: 3);
+
+        placed.RequestRemoveCommand.Execute(null);
+        Assert.Empty(vm.PlacedSources);
+
+        // Sauvegarde haute précision + rechargement avec restauration visuelle sans écraser l'auditeur.
+        await vm.LoadRoomVisualAsync(roomA);
+        vm.AddSourceToScene(source, new Vector3D(-11.94827f, 0.25f, 4.12345f));
+        vm.Camera.ListenerPosition = new System.Numerics.Vector3(3.5f, 1.8f, -2.5f);
+        vm.ApplyListenerTransform(vm.Camera.GetListenerTransform());
+
+        string sceneFile = Path.Combine(_tempDir, "preserve_scene.auralscene.json");
+        await vm.SaveSceneToFileAsync(sceneFile);
+
+        vm.ExternalContextRestorer = async _ => await vm.LoadRoomVisualAsync(roomA, frameCamera: false);
+        await vm.LoadSceneFromFileAsync(sceneFile);
+
+        Assert.Equal(3.5f, vm.ListenerX, precision: 2);
+        Assert.Equal(1.8f, vm.ListenerY, precision: 2);
+        Assert.Equal(-2.5f, vm.ListenerZ, precision: 2);
+
+        SceneSourceItemViewModel reloaded = Assert.Single(vm.PlacedSources);
+        reloaded.PosXInput = reloaded.PosXInput;
+        Assert.Equal(-11.94827f, reloaded.PosX, precision: 4);
+
+        reloaded.PosXInput = -10.5m;
+        reloaded.GainDb = -2f;
+        Assert.Equal(-10.5f, reloaded.PosX, precision: 3);
+        Assert.Equal(-10.5f, engine.SourcePositions[reloaded.EngineVoiceId].X, precision: 3);
+        Assert.Equal(-2f, engine.SourceGainsDb[reloaded.EngineVoiceId]);
+    }
+
+    [Fact]
+    public async Task TogglingShowAcousticModelSwapsRoomMeshAndOrbitEnablesTranslucency()
+    {
+        string visualGlb = Path.Combine(_tempDir, "hall_visual.glb");
+        string acousticGlb = Path.Combine(_tempDir, "hall_acoustic.glb");
+        SharpGltfRoomGeometryLoaderTests.WriteSyntheticBoxRoomGlb(visualGlb, width: 20f, height: 8f, depth: 18f);
+        SharpGltfRoomGeometryLoaderTests.WriteSyntheticBoxRoomGlb(acousticGlb, width: 12f, height: 5f, depth: 10f);
+
+        await using AuralizerDbContext db = CreateDb();
+        SqliteAcousticMaterialRepository matRepo = new(db);
+        SqliteAudioSourceRepository srcRepo = new(db);
+        SharpGltfRoomGeometryLoader geometryLoader = new();
+        AudioSourceService srcService = new(srcRepo, new WavMetadataReader());
+        RoomService roomService = new(new SqliteRoomRepository(db), geometryLoader);
+
+        Room room = await roomService.ImportFromGlbAsync("Salle Mixte", "Test visuel/acoustique", visualGlb, acousticGlb);
+
+        using FakeAudioEnginePort engine = new();
+        FakeFilePickerService picker = new();
+        Scene3DViewModel vm = new(
+            engine,
+            new SharpGltfVisualMeshLoader(),
+            matRepo,
+            srcService,
+            new OrchestraPresetService(),
+            new JsonSceneFileStore(),
+            new BinauralWavExporter(() => new FakeAudioEnginePort()),
+            picker,
+            geometryLoader);
+
+        await vm.LoadRoomVisualAsync(room);
+
+        Assert.False(vm.ShowAcousticModel);
+        Assert.True(vm.IsFirstPersonMode);
+        Assert.False(vm.RoomTranslucent);
+        Assert.False(vm.ShowGrid);
+        Assert.Contains("[Visuel]", vm.RoomHudLabel, StringComparison.Ordinal);
+
+        vm.SetOrbitMode();
+        Assert.True(vm.RoomTranslucent);
+        Assert.True(vm.ShowGrid);
+
+        vm.SetFirstPersonMode();
+        Assert.False(vm.RoomTranslucent);
+        Assert.False(vm.ShowGrid);
+
+        long v1 = vm.RoomMeshVersion;
+        VisualMeshData? visualMesh = vm.ActiveRoomMesh;
+        Assert.NotNull(visualMesh);
+
+        vm.ShowAcousticModel = true;
+        Assert.True(vm.RoomMeshVersion > v1);
+        Assert.False(ReferenceEquals(visualMesh, vm.ActiveRoomMesh));
+        Assert.Equal(12f, vm.ActiveRoomMesh!.Bounds.Size.X, precision: 2);
+        Assert.Contains("[Acoustique]", vm.RoomHudLabel, StringComparison.Ordinal);
+
+        vm.ShowAcousticModel = false;
+        Assert.True(ReferenceEquals(visualMesh, vm.ActiveRoomMesh));
+        Assert.Contains("[Visuel]", vm.RoomHudLabel, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task ShowLabelTogglesPerSourceIndependentlyAndInvalidatesViewport()
+    {
+        string roomGlb = Path.Combine(_tempDir, "hall_labels.glb");
+        string wav1 = Path.Combine(_tempDir, "lbl1.wav");
+        string wav2 = Path.Combine(_tempDir, "lbl2.wav");
+        SharpGltfRoomGeometryLoaderTests.WriteSyntheticBoxRoomGlb(roomGlb, width: 12f, height: 5f, depth: 12f);
+        WavMetadataReaderTests.WriteSyntheticWav(wav1, 48000, 1, 16, 1.0);
+        WavMetadataReaderTests.WriteSyntheticWav(wav2, 48000, 1, 16, 1.0);
+
+        await using AuralizerDbContext db = CreateDb();
+        SqliteAcousticMaterialRepository matRepo = new(db);
+        SqliteAudioSourceRepository srcRepo = new(db);
+        SharpGltfRoomGeometryLoader geometryLoader = new();
+        AudioSourceService srcService = new(srcRepo, new WavMetadataReader());
+        RoomService roomService = new(new SqliteRoomRepository(db), geometryLoader);
+
+        Room room = await roomService.ImportFromGlbAsync("Salle", "Desc", roomGlb, roomGlb);
+        await srcService.ImportWavAsync("Violon 1", wav1, null, "Strings", null, "Violin");
+        await srcService.ImportWavAsync("Flute 1", wav2, null, "Woodwinds", null, "Flute");
+
+        using FakeAudioEnginePort engine = new();
+        FakeFilePickerService picker = new();
+        Scene3DViewModel vm = new(
+            engine,
+            new SharpGltfVisualMeshLoader(),
+            matRepo,
+            srcService,
+            new OrchestraPresetService(),
+            new JsonSceneFileStore(),
+            new BinauralWavExporter(() => new FakeAudioEnginePort()),
+            picker,
+            geometryLoader);
+
+        await vm.LoadCatalogAsync();
+        await vm.LoadRoomVisualAsync(room);
+
+        vm.SelectedCatalogSource = vm.CatalogSources[0];
+        vm.AddSelectedCatalogSource();
+        vm.SelectedCatalogSource = vm.CatalogSources[1];
+        vm.AddSelectedCatalogSource();
+
+        SceneSourceItemViewModel first = vm.PlacedSources[0];
+        SceneSourceItemViewModel second = vm.PlacedSources[1];
+        Assert.True(first.ShowLabel);
+        Assert.True(second.ShowLabel);
+        Assert.Contains("Masquer", first.LabelToggleToolTip, StringComparison.Ordinal);
+
+        int invalidations = 0;
+        vm.ViewportInvalidated += () => invalidations++;
+
+        first.ShowLabel = false;
+        Assert.False(first.ShowLabel);
+        Assert.True(second.ShowLabel);
+        Assert.Contains("Afficher", first.LabelToggleToolTip, StringComparison.Ordinal);
+        Assert.Equal(1, invalidations);
+    }
+
+    [Fact]
+    public async Task StageCatalogUnifiesConcertsAndStandaloneSourcesWithoutCollectiveTracks()
+    {
+        string roomGlb = Path.Combine(_tempDir, "hall_stage_cat.glb");
+        string wavVln = Path.Combine(_tempDir, "moz_violin1.wav");
+        string wavCello = Path.Combine(_tempDir, "moz_cello.wav");
+        string wavSolo = Path.Combine(_tempDir, "voice_solo.wav");
+        SharpGltfRoomGeometryLoaderTests.WriteSyntheticBoxRoomGlb(roomGlb, width: 16f, height: 6f, depth: 16f);
+        WavMetadataReaderTests.WriteSyntheticWav(wavVln, 48000, 1, 16, 1.0);
+        WavMetadataReaderTests.WriteSyntheticWav(wavCello, 48000, 1, 16, 1.0);
+        WavMetadataReaderTests.WriteSyntheticWav(wavSolo, 48000, 1, 16, 1.0);
+
+        await using AuralizerDbContext db = CreateDb();
+        SqliteAcousticMaterialRepository matRepo = new(db);
+        SqliteAudioSourceRepository srcRepo = new(db);
+        SharpGltfRoomGeometryLoader geometryLoader = new();
+        AudioSourceService srcService = new(srcRepo, new WavMetadataReader());
+        RoomService roomService = new(new SqliteRoomRepository(db), geometryLoader);
+
+        Room room = await roomService.ImportFromGlbAsync("Salle", "Desc", roomGlb, roomGlb);
+        await srcService.ImportWavAsync("Mozart — violin1", wavVln, null, "Strings", "Mozart", "Violin");
+        await srcService.ImportWavAsync("Mozart — cello", wavCello, null, "Strings", "Mozart", "Cello");
+        await srcService.ImportWavAsync("Voice", wavSolo, null, "Solo / Reference", null, "Voice");
+
+        using FakeAudioEnginePort engine = new();
+        FakeFilePickerService picker = new();
+        Scene3DViewModel vm = new(
+            engine,
+            new SharpGltfVisualMeshLoader(),
+            matRepo,
+            srcService,
+            new OrchestraPresetService(),
+            new JsonSceneFileStore(),
+            new BinauralWavExporter(() => new FakeAudioEnginePort()),
+            picker,
+            geometryLoader);
+
+        await vm.LoadCatalogAsync();
+        await vm.LoadRoomVisualAsync(room);
+
+        Assert.Equal(2, vm.StageCatalogItems.Count);
+        SceneStageCatalogItem concertItem = Assert.Single(
+            vm.StageCatalogItems,
+            i => i.Kind == StageCatalogItemKind.ConcertPreset);
+        SceneStageCatalogItem soloItem = Assert.Single(
+            vm.StageCatalogItems,
+            i => i.Kind == StageCatalogItemKind.SoloSource);
+
+        Assert.Equal("Mozart", concertItem.WorkGroup);
+        Assert.Equal("Voice", soloItem.DisplayName);
+
+        vm.SelectedStageCatalogItem = concertItem;
+        await vm.LoadSelectedStageCatalogItemAsync();
+        Assert.Equal(2, vm.PlacedSources.Count);
+        Assert.False(vm.IsLoadingConcert);
+        Assert.Equal(100.0, vm.LoadingProgress);
+
+        vm.SelectedStageCatalogItem = soloItem;
+        Assert.Contains("source individuelle", vm.StageCatalogLoadToolTip, StringComparison.Ordinal);
+        await vm.LoadSelectedStageCatalogItemAsync();
+        Assert.Equal(3, vm.PlacedSources.Count);
+        Assert.False(vm.IsLoadingConcert);
+        Assert.Equal(100.0, vm.LoadingProgress);
+        Assert.Contains(vm.PlacedSources, s => s.Label == "Voice");
+    }
+
     public void Dispose()
     {
         Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();

@@ -114,10 +114,28 @@ public sealed class MainWindowHeadlessTests : IDisposable
         Assert.Same(usersVm, mainVm.CurrentSectionViewModel);
 
         mainVm.SelectSection(4);
-        Assert.Same(audioVm, mainVm.CurrentSectionViewModel);
+        Assert.Same(sceneVm, mainVm.CurrentSectionViewModel);
+        Assert.Same(audioVm, sceneVm.AudioPanel);
 
         mainVm.ToggleTheme();
         Assert.False(mainVm.IsDarkTheme);
+
+        mainVm.SelectSection(3);
+        Assert.Same(usersVm, mainVm.CurrentSectionViewModel);
+        Assert.False(mainVm.IsFullScreen);
+        Assert.False(sceneVm.IsFullScreen);
+
+        mainVm.ToggleFullScreenCommand.Execute(null);
+        Assert.True(mainVm.IsFullScreen);
+        Assert.True(sceneVm.IsFullScreen);
+        Assert.True(mainVm.IsScene3DSelected);
+        Assert.Same(sceneVm, mainVm.CurrentSectionViewModel);
+        Assert.Equal(Avalonia.Controls.WindowState.FullScreen, window.WindowState);
+
+        mainVm.ExitFullScreenCommand.Execute(null);
+        Assert.False(mainVm.IsFullScreen);
+        Assert.False(sceneVm.IsFullScreen);
+        Assert.NotEqual(Avalonia.Controls.WindowState.FullScreen, window.WindowState);
 
         window.Close();
     }
@@ -178,11 +196,11 @@ public sealed class MainWindowHeadlessTests : IDisposable
         Assert.NotEqual(initialFirstPersonYaw, sceneVm.Camera.YawRadians);
 
         window.KeyPress(Key.Z, RawInputModifiers.None, PhysicalKey.W, "z");
-        window.KeyPress(Key.Space, RawInputModifiers.None, PhysicalKey.Space, " ");
+        window.KeyPress(Key.E, RawInputModifiers.None, PhysicalKey.E, "e");
         await Task.Delay(60);
         Dispatcher.UIThread.RunJobs();
         window.KeyRelease(Key.Z, RawInputModifiers.None, PhysicalKey.W, "z");
-        window.KeyRelease(Key.Space, RawInputModifiers.None, PhysicalKey.Space, " ");
+        window.KeyRelease(Key.E, RawInputModifiers.None, PhysicalKey.E, "e");
         Dispatcher.UIThread.RunJobs();
 
         Assert.NotEqual(initialListenerPos, sceneVm.Camera.ListenerPosition);

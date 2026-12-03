@@ -7,9 +7,15 @@ namespace Auralizer.UI.ViewModels;
 
 public sealed partial class SceneSourceItemViewModel : ViewModelBase
 {
+    public const float PositionStepMeters = 0.25f;
+    public const float MinCoordinateMeters = -250f;
+    public const float MaxCoordinateMeters = 250f;
+
     private readonly Action<SceneSourceItemViewModel>? _positionChanged;
     private readonly Action<SceneSourceItemViewModel>? _gainChanged;
     private readonly Action<SceneSourceItemViewModel>? _playbackChanged;
+    private readonly Action<SceneSourceItemViewModel>? _removeRequested;
+    private readonly Action<SceneSourceItemViewModel>? _displayChanged;
     private bool _suppressCallbacks;
 
     public SceneSourceItemViewModel(
@@ -26,7 +32,9 @@ public sealed partial class SceneSourceItemViewModel : ViewModelBase
         string? colorHex = null,
         Action<SceneSourceItemViewModel>? positionChanged = null,
         Action<SceneSourceItemViewModel>? gainChanged = null,
-        Action<SceneSourceItemViewModel>? playbackChanged = null)
+        Action<SceneSourceItemViewModel>? playbackChanged = null,
+        Action<SceneSourceItemViewModel>? removeRequested = null,
+        Action<SceneSourceItemViewModel>? displayChanged = null)
     {
         PlacementId = placementId;
         AudioSourceId = audioSourceId;
@@ -43,12 +51,15 @@ public sealed partial class SceneSourceItemViewModel : ViewModelBase
         _positionChanged = positionChanged;
         _gainChanged = gainChanged;
         _playbackChanged = playbackChanged;
+        _removeRequested = removeRequested;
+        _displayChanged = displayChanged;
 
         _suppressCallbacks = true;
         PosX = initialPosition.X;
         PosY = initialPosition.Y;
         PosZ = initialPosition.Z;
         LoopPlayback = true;
+        ShowLabel = true;
         _suppressCallbacks = false;
     }
 
@@ -82,6 +93,54 @@ public sealed partial class SceneSourceItemViewModel : ViewModelBase
     [ObservableProperty]
     public partial float PosZ { get; set; }
 
+    public decimal? PosXInput
+    {
+        get => (decimal)MathF.Round(PosX, 2);
+        set
+        {
+            if (value is { } v)
+            {
+                float next = MathF.Round((float)v, 3);
+                if (MathF.Abs(next - MathF.Round(PosX, 2)) > 1e-5f)
+                {
+                    PosX = next;
+                }
+            }
+        }
+    }
+
+    public decimal? PosYInput
+    {
+        get => (decimal)MathF.Round(PosY, 2);
+        set
+        {
+            if (value is { } v)
+            {
+                float next = MathF.Round((float)v, 3);
+                if (MathF.Abs(next - MathF.Round(PosY, 2)) > 1e-5f)
+                {
+                    PosY = next;
+                }
+            }
+        }
+    }
+
+    public decimal? PosZInput
+    {
+        get => (decimal)MathF.Round(PosZ, 2);
+        set
+        {
+            if (value is { } v)
+            {
+                float next = MathF.Round((float)v, 3);
+                if (MathF.Abs(next - MathF.Round(PosZ, 2)) > 1e-5f)
+                {
+                    PosZ = next;
+                }
+            }
+        }
+    }
+
     [ObservableProperty]
     public partial float GainDb { get; set; }
 
@@ -98,9 +157,18 @@ public sealed partial class SceneSourceItemViewModel : ViewModelBase
     public partial bool LoopPlayback { get; set; }
 
     [ObservableProperty]
+    public partial bool ShowLabel { get; set; } = true;
+
+    [ObservableProperty]
     public partial bool IsSelected { get; set; }
 
     public string PlayToggleIcon => IsPlaying ? "⏸" : "▶";
+
+    public string PlayToggleToolTip =>
+        IsPlaying ? "Mettre cette source en pause" : "Lire cette source";
+
+    public string LabelToggleToolTip =>
+        ShowLabel ? "Masquer l'étiquette 3D de cette source" : "Afficher l'étiquette 3D de cette source";
 
     [RelayCommand]
     public void TogglePlay() => IsPlaying = !IsPlaying;
@@ -113,6 +181,30 @@ public sealed partial class SceneSourceItemViewModel : ViewModelBase
 
     [RelayCommand]
     public void ToggleSolo() => IsSolo = !IsSolo;
+
+    [RelayCommand]
+    public void RequestRemove() => _removeRequested?.Invoke(this);
+
+    [RelayCommand]
+    public void IncrementPosX() => PosX = ClampCoordinate(PosX + PositionStepMeters);
+
+    [RelayCommand]
+    public void DecrementPosX() => PosX = ClampCoordinate(PosX - PositionStepMeters);
+
+    [RelayCommand]
+    public void IncrementPosY() => PosY = ClampCoordinate(PosY + PositionStepMeters);
+
+    [RelayCommand]
+    public void DecrementPosY() => PosY = ClampCoordinate(PosY - PositionStepMeters);
+
+    [RelayCommand]
+    public void IncrementPosZ() => PosZ = ClampCoordinate(PosZ + PositionStepMeters);
+
+    [RelayCommand]
+    public void DecrementPosZ() => PosZ = ClampCoordinate(PosZ - PositionStepMeters);
+
+    private static float ClampCoordinate(float value)
+        => MathF.Round(Math.Clamp(value, MinCoordinateMeters, MaxCoordinateMeters), 3);
 
     public Vector3D Position => new(PosX, PosY, PosZ);
 
@@ -165,13 +257,26 @@ public sealed partial class SceneSourceItemViewModel : ViewModelBase
 
         OnPropertyChanged(nameof(StateBadge));
         OnPropertyChanged(nameof(PlayToggleIcon));
+        OnPropertyChanged(nameof(PlayToggleToolTip));
     }
 
-    partial void OnPosXChanged(float value) => NotifyPositionChanged();
+    partial void OnPosXChanged(float value)
+    {
+        OnPropertyChanged(nameof(PosXInput));
+        NotifyPositionChanged();
+    }
 
-    partial void OnPosYChanged(float value) => NotifyPositionChanged();
+    partial void OnPosYChanged(float value)
+    {
+        OnPropertyChanged(nameof(PosYInput));
+        NotifyPositionChanged();
+    }
 
-    partial void OnPosZChanged(float value) => NotifyPositionChanged();
+    partial void OnPosZChanged(float value)
+    {
+        OnPropertyChanged(nameof(PosZInput));
+        NotifyPositionChanged();
+    }
 
     partial void OnGainDbChanged(float value)
     {
@@ -185,6 +290,7 @@ public sealed partial class SceneSourceItemViewModel : ViewModelBase
     {
         OnPropertyChanged(nameof(StateBadge));
         OnPropertyChanged(nameof(PlayToggleIcon));
+        OnPropertyChanged(nameof(PlayToggleToolTip));
         if (!_suppressCallbacks)
         {
             _playbackChanged?.Invoke(this);
@@ -214,6 +320,15 @@ public sealed partial class SceneSourceItemViewModel : ViewModelBase
         if (!_suppressCallbacks)
         {
             _playbackChanged?.Invoke(this);
+        }
+    }
+
+    partial void OnShowLabelChanged(bool value)
+    {
+        OnPropertyChanged(nameof(LabelToggleToolTip));
+        if (!_suppressCallbacks)
+        {
+            _displayChanged?.Invoke(this);
         }
     }
 
