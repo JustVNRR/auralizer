@@ -6,12 +6,14 @@ Le format repose sur [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), e
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-03 — Installeur Windows Velopack, auto-update et affichage de version
+
 ### Ajouté
 - **Installeur Windows & auto-update Velopack (`1.2.161`)** :
   - Intégration de `VelopackApp.Build().Run()` dans `Program.cs`, contrat `IAppUpdateService` / `VelopackAppUpdateService` vérifiant et téléchargeant les mises à jour différentielles en arrière-plan depuis les **GitHub Releases**, et bouton `Mettre à jour v...` en pied de fenêtre avec arrêt propre du moteur audio avant redémarrage.
   - Script [scripts/pack-velopack-win-x64.ps1](scripts/pack-velopack-win-x64.ps1) générant `Auralizer-win-Setup.exe` (`--runtime win-x64`, `--framework vcredist143-x64`), le package portable `.zip`, le `.nupkg` et les deltas, ainsi que le workflow automatique [`.github/workflows/release.yml`](.github/workflows/release.yml) déclenché sur les tags `v*.*.*`.
 - **Affichage de la version dans l'interface (`Directory.Build.props`, `MainWindowViewModel`, `MainWindow.axaml`)** :
-  - Version par défaut `<Version>1.1.0</Version>`, titre dynamique `Auralizer v...` et indicateur discret en bas du rail latéral gauche avec infobulle moteur/ABI.
+  - Version par défaut `<Version>1.2.0</Version>`, titre dynamique `Auralizer v...` et indicateur discret en bas du rail latéral gauche avec infobulle moteur/ABI.
 
 ### Modifié
 - **Packaging & Documentation (`scripts/publish-win-x64.ps1`, `docs/USER_GUIDE.md`, `README.md`, `docs/architecture/rendering-and-mvvm.md`)** :
@@ -200,7 +202,8 @@ Le format repose sur [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), e
 - Suite C++ (`Auralizer.Native.Tests`) vérifiant les versions ABI du moteur et le chargement dynamique (`LoadLibraryW`) de `reverb_fdn_light.dll`.
 - Suite C# xUnit (`Auralizer.Tests`) vérifiant `Vector3D` et l'interop P/Invoke avec `AuralizerEngine.dll`.
 
-[Unreleased]: https://github.com/JustVNRR/auralizer/compare/v1.1.0...HEAD
+[Unreleased]: https://github.com/JustVNRR/auralizer/compare/v1.2.0...HEAD
+[1.2.0]: https://github.com/JustVNRR/auralizer/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/JustVNRR/auralizer/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/JustVNRR/auralizer/compare/v0.7.0...v1.0.0
 [0.7.0]: https://github.com/JustVNRR/auralizer/compare/v0.6.0...v0.7.0
