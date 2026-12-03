@@ -8,6 +8,7 @@
 
 [![CI](https://img.shields.io/badge/CI-GitHub%20Actions-2088FF?logo=githubactions&logoColor=white)](.github/workflows/ci.yml)
 [![CodeQL](https://img.shields.io/badge/CodeQL-Security%20Analysis-24292F?logo=github&logoColor=white)](.github/workflows/codeql.yml)
+[![Dependabot](https://img.shields.io/badge/Dependabot-Enabled-025E8C?logo=dependabot&logoColor=white)](.github/dependabot.yml)
 [![Docs](https://img.shields.io/badge/Docs-DocFX%20%7C%20GitHub%20Pages-0A66C2?logo=readthedocs&logoColor=white)](https://justvnrr.github.io/auralizer/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](https://opensource.org/licenses/MIT)
 [![.NET 10](https://img.shields.io/badge/.NET-10.0-512BD4?logo=dotnet&logoColor=white)](https://dotnet.microsoft.com/)
@@ -86,7 +87,7 @@ msbuild Auralizer.sln /restore /p:Configuration=Release /p:Platform=x64 /m
 vstest.console.exe bin\x64\native\Release\Auralizer.Native.Tests.dll /Platform:x64
 
 # 3. Tests C# (Domaine, Infrastructure, Scènes, UI Headless, Benchmark 39 sources)
-dotnet test tests\Auralizer.Tests\Auralizer.Tests.csproj -c Release -p:Platform=x64 --no-build
+dotnet test --project tests\Auralizer.Tests\Auralizer.Tests.csproj -c Release -p:Platform=x64 --no-build
 ```
 
 ### Ressources audio externes (HRTF & enregistrements anéchoïques)

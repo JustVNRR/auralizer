@@ -23,6 +23,12 @@ updates:
           - "Microsoft.*"
         exclude-patterns:
           - "Microsoft.NET.Test.Sdk"
+    # Avalonia.Headless.XUnit 12.2.1 requiert xunit.v3 3.x (incompatible avec 4.x)
+    ignore:
+      - dependency-name: "xunit.v3"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "xunit.runner.visualstudio"
+        update-types: ["version-update:semver-major"]
 
   - package-ecosystem: "github-actions"
     directory: "/"

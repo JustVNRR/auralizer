@@ -45,7 +45,7 @@ jobs:
           & $vstest "bin\x64\native\Release\Auralizer.Native.Tests.dll" /Platform:x64
 
       - name: Run managed C# unit tests
-        run: dotnet test tests/Auralizer.Tests/Auralizer.Tests.csproj -c Release -p:Platform=x64 --no-build --logger trx
+        run: dotnet test --project tests/Auralizer.Tests/Auralizer.Tests.csproj -c Release -p:Platform=x64 --no-build
 
       - name: Verify reverb plugin CMake SDK
         shell: pwsh
