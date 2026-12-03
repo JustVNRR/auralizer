@@ -9,6 +9,9 @@ public enum CameraMode
     Orbit = 1,
 }
 
+/// <summary>
+/// Gère les caméras 1re personne (aux oreilles de l'auditeur) et Orbite (surplomb 3e personne borné dans la salle), ainsi que le ray casting écran.
+/// </summary>
 public sealed class CameraController
 {
     public const float MinPitchRadians = -1.48f;

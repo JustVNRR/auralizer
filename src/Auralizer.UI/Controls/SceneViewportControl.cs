@@ -16,6 +16,9 @@ using DomainVector3D = Auralizer.Domain.ValueObjects.Vector3D;
 
 namespace Auralizer.UI.Controls;
 
+/// <summary>
+/// Contrôle Avalonia hébergeant la boucle de rendu OpenGL (<see cref="OpenGlSceneRenderer"/>) et les interactions clavier/souris 3D.
+/// </summary>
 public sealed class SceneViewportControl : OpenGlControlBase, ICustomHitTest, IDisposable
 {
     public static readonly StyledProperty<Scene3DViewModel?> SceneViewModelProperty =

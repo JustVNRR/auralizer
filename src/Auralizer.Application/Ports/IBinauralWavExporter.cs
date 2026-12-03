@@ -20,6 +20,9 @@ public sealed record BinauralExportResult(
     double DurationSeconds,
     float PeakLinear);
 
+/// <summary>
+/// Port d'export audio binaural hors ligne produisant un fichier WAV stéréo déterministe sans perturber l'écoute temps réel.
+/// </summary>
 public interface IBinauralWavExporter
 {
     Task<BinauralExportResult> ExportSceneOfflineAsync(

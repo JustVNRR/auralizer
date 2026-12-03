@@ -7,6 +7,9 @@ using Auralizer.Domain.ValueObjects;
 
 namespace Auralizer.Infrastructure.Audio;
 
+/// <summary>
+/// Adaptateur P/Invoke (<see cref="LibraryImportAttribute"/>) vers le moteur audio C++20 natif <c>AuralizerEngine.dll</c>.
+/// </summary>
 public sealed unsafe partial class NativeEngineBridge : IAudioEnginePort
 {
     private const string EngineLibraryName = "AuralizerEngine";

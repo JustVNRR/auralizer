@@ -3,6 +3,9 @@ using Auralizer.Domain.Entities;
 
 namespace Auralizer.Application.Services;
 
+/// <summary>
+/// Service applicatif gérant les profils d'auditeurs et la validation de leurs fichiers HRTF SOFA.
+/// </summary>
 public sealed class UserProfileService
 {
     private readonly IUserProfileRepository _repository;

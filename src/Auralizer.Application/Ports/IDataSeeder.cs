@@ -12,6 +12,9 @@ public sealed record SeedSummary(
     int RoomsAdded,
     int SourcesAdded);
 
+/// <summary>
+/// Port d'initialisation de la base locale (utilisateurs HRTF, matériaux, salles glTF et catalogue PHENICX).
+/// </summary>
 public interface IDataSeeder
 {
     Task<SeedSummary> SeedAsync(SeedOptions options, CancellationToken cancellationToken = default);

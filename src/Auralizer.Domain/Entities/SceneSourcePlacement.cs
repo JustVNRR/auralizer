@@ -2,6 +2,9 @@ using Auralizer.Domain.ValueObjects;
 
 namespace Auralizer.Domain.Entities;
 
+/// <summary>
+/// Placement d'une source sonore au sein d'une <see cref="AcousticScene"/>, incluant position 3D, gain et état de lecture.
+/// </summary>
 public sealed class SceneSourcePlacement
 {
     public SceneSourcePlacement(

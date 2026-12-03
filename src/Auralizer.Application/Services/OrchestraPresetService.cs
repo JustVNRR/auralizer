@@ -24,6 +24,9 @@ public sealed record OrchestraDeskPlacement(
     string SectionName,
     string ColorHex);
 
+/// <summary>
+/// Construit les presets d'orchestre multipistes PHENICX et calcule le déploiement symphonique en arc sur la scène.
+/// </summary>
 public sealed class OrchestraPresetService
 {
     public static IReadOnlyList<OrchestraWorkPreset> GetAvailablePresets(IEnumerable<AudioSource> catalogSources)

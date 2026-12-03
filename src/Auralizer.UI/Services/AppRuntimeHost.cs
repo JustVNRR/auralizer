@@ -11,6 +11,9 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace Auralizer.UI.Services;
 
+/// <summary>
+/// Racine de composition (DI) assemblant base SQLite, moteur audio natif, adaptateurs et ViewModels Avalonia.
+/// </summary>
 public sealed class AppRuntimeHost : IDisposable
 {
     private readonly ServiceProvider _serviceProvider;

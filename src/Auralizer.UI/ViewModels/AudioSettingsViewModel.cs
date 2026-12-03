@@ -8,6 +8,9 @@ namespace Auralizer.UI.ViewModels;
 
 public sealed record QuickReverbOption(string PluginId, ReverbMode Mode, string Label);
 
+/// <summary>
+/// ViewModel pilotant les périphériques WASAPI, le plugin/mode de réverbération actif, la télémétrie CPU et la garde <see cref="DspLoadGuard"/>.
+/// </summary>
 public sealed partial class AudioSettingsViewModel : ViewModelBase
 {
     private readonly IAudioEnginePort _audioEngine;

@@ -8,6 +8,9 @@ using CommunityToolkit.Mvvm.Input;
 
 namespace Auralizer.UI.ViewModels;
 
+/// <summary>
+/// ViewModel principal orchestrant la navigation entre sections, le cycle d'initialisation, le thème, le plein écran et la télémétrie.
+/// </summary>
 public sealed partial class MainWindowViewModel : ViewModelBase
 {
     private readonly IAudioEnginePort _audioEngine;

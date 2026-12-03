@@ -9,6 +9,9 @@ using Auralizer.Domain.ValueObjects;
 
 namespace Auralizer.Infrastructure.Seeding;
 
+/// <summary>
+/// Initialise de manière idempotente la base SQLite (profils HRTF, matériaux, salles glTF et pistes PHENICX).
+/// </summary>
 public sealed class LegacyAndPhenicxSeeder(
     IUserProfileRepository userRepository,
     IAcousticMaterialRepository materialRepository,

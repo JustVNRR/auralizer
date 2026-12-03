@@ -38,6 +38,9 @@ public sealed record SceneStageCatalogItem(
     public string SummaryLabel => $"{DisplayName} ({Subtitle})";
 }
 
+/// <summary>
+/// ViewModel du studio 3D gérant la scène active, les caméras, le catalogue unifié concert/source, le mixage et la persistance.
+/// </summary>
 public sealed partial class Scene3DViewModel : ViewModelBase
 {
     private const double EngineSampleRate = 48000.0;

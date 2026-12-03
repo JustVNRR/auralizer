@@ -36,6 +36,9 @@ public sealed record SceneRenderState(
     GizmoAxis HighlightedGizmoAxis,
     float[]? RoomEdgeLines = null);
 
+/// <summary>
+/// Moteur de rendu OpenGL / ANGLE (Silk.NET) affichant maquette visuelle/acoustique, arêtes, grille, instruments, avatar binaural et gizmo XYZ.
+/// </summary>
 public sealed unsafe class OpenGlSceneRenderer : IDisposable
 {
     private GL? _gl;

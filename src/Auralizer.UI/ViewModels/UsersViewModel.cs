@@ -9,6 +9,9 @@ using CommunityToolkit.Mvvm.Input;
 
 namespace Auralizer.UI.ViewModels;
 
+/// <summary>
+/// ViewModel gérant les profils d'auditeurs, la sélection des fichiers HRTF SOFA et le test de localisation G/C/D.
+/// </summary>
 public sealed partial class UsersViewModel : ViewModelBase
 {
     private const uint LocalizationTestVoiceId = 9990u;

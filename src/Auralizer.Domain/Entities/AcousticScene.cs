@@ -2,6 +2,9 @@ using Auralizer.Domain.ValueObjects;
 
 namespace Auralizer.Domain.Entities;
 
+/// <summary>
+/// Agrégat racine représentant une scène d'auralisation : salle active, auditeur et ensemble des sources sonores positionnées.
+/// </summary>
 public sealed class AcousticScene
 {
     private readonly List<SceneSourcePlacement> _sources = [];

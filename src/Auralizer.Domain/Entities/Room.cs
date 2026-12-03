@@ -2,6 +2,9 @@ using Auralizer.Domain.ValueObjects;
 
 namespace Auralizer.Domain.Entities;
 
+/// <summary>
+/// Entité représentant une salle d'écoute glTF 2.0 associant maquette visuelle, maillage acoustique et métriques géométriques.
+/// </summary>
 public sealed class Room
 {
     private Room()

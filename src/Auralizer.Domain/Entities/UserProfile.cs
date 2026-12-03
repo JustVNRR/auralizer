@@ -1,5 +1,8 @@
 namespace Auralizer.Domain.Entities;
 
+/// <summary>
+/// Profil d'auditeur associant un profil HRTF au format SOFA et une éventuelle égalisation casque.
+/// </summary>
 public sealed class UserProfile
 {
     private UserProfile()

@@ -9,6 +9,9 @@ using CommunityToolkit.Mvvm.Input;
 
 namespace Auralizer.UI.ViewModels;
 
+/// <summary>
+/// ViewModel du catalogue des sources audio anéchoïques (pré-écoute, filtrage par œuvre et import WAV).
+/// </summary>
 public sealed partial class SourcesViewModel : ViewModelBase
 {
     private const uint PreviewVoiceId = 9991u;

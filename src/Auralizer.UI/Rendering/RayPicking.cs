@@ -14,6 +14,9 @@ public enum GizmoAxis
 
 public readonly record struct PickableSource(Guid PlacementId, Vector3 Position, float Radius);
 
+/// <summary>
+/// Calculs géométriques de sélection par lancer de rayon (sources, plancher et axes du gizmo XYZ).
+/// </summary>
 public static class RayPicking
 {
     public static bool IntersectSphere(Ray3D ray, Vector3 center, float radius, out float distance)

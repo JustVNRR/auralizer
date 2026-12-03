@@ -10,6 +10,9 @@ using Avalonia.Threading;
 
 namespace Auralizer.UI.Controls;
 
+/// <summary>
+/// Couche vectorielle Avalonia projetant à l'écran les étiquettes 3D individuelles des sources sonores.
+/// </summary>
 public sealed class SceneLabelsOverlayControl : Control
 {
     public static readonly StyledProperty<Scene3DViewModel?> SceneViewModelProperty =

@@ -2,6 +2,9 @@ using Auralizer.Domain.ValueObjects;
 
 namespace Auralizer.Domain.Entities;
 
+/// <summary>
+/// Matériau acoustique du catalogue caractérisé par ses spectres d'absorption, de diffusion (10 bandes) et de transmission.
+/// </summary>
 public sealed class AcousticMaterial
 {
     private AcousticMaterial()

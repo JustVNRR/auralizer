@@ -5,6 +5,9 @@ using Auralizer.Application.Scenes;
 
 namespace Auralizer.Infrastructure.Persistence;
 
+/// <summary>
+/// Adaptateur JSON assurant l'enregistrement et le rechargement des documents <see cref="SceneDocument"/>.
+/// </summary>
 public sealed class JsonSceneFileStore : ISceneFileStore
 {
     private static readonly JsonSerializerOptions SerializerOptions = new()

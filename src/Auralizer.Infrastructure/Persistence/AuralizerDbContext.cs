@@ -6,6 +6,9 @@ using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 
 namespace Auralizer.Infrastructure.Persistence;
 
+/// <summary>
+/// Contexte Entity Framework Core / SQLite assurant le mapping des entités de domaine vers la base locale.
+/// </summary>
 public sealed class AuralizerDbContext(DbContextOptions<AuralizerDbContext> options) : DbContext(options)
 {
     public DbSet<UserProfile> UserProfiles => Set<UserProfile>();

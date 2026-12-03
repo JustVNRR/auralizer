@@ -2,6 +2,9 @@ using Auralizer.Domain.Entities;
 
 namespace Auralizer.Application.Ports;
 
+/// <summary>
+/// Port de persistance des sources audio anéchoïques et des œuvres groupées (concerts PHENICX).
+/// </summary>
 public interface IAudioSourceRepository
 {
     Task<IReadOnlyList<AudioSource>> GetAllAsync(CancellationToken cancellationToken = default);

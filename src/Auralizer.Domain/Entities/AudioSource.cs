@@ -2,6 +2,9 @@ using Auralizer.Domain.ValueObjects;
 
 namespace Auralizer.Domain.Entities;
 
+/// <summary>
+/// Entité décrivant une ressource audio anéchoïque du catalogue (piste d'orchestre PHENICX ou source individuelle) et ses métadonnées.
+/// </summary>
 public sealed class AudioSource
 {
     private AudioSource()

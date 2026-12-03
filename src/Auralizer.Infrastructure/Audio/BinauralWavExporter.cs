@@ -7,6 +7,9 @@ using Auralizer.Domain.ValueObjects;
 
 namespace Auralizer.Infrastructure.Audio;
 
+/// <summary>
+/// Implémentation de l'export WAV binaural hors ligne sur une instance isolée de <see cref="IAudioEnginePort"/>.
+/// </summary>
 public sealed class BinauralWavExporter(Func<IAudioEnginePort> engineFactory) : IBinauralWavExporter
 {
     private readonly Func<IAudioEnginePort> _engineFactory =

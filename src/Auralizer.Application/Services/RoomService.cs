@@ -4,6 +4,9 @@ using Auralizer.Domain.Entities;
 
 namespace Auralizer.Application.Services;
 
+/// <summary>
+/// Service applicatif assurant la gestion du catalogue de salles et l'import de modèles glTF 2.0 (.glb).
+/// </summary>
 public sealed class RoomService
 {
     private readonly IRoomRepository _repository;

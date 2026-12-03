@@ -4,6 +4,9 @@ using Auralizer.Domain.ValueObjects;
 
 namespace Auralizer.Application.Services;
 
+/// <summary>
+/// Service applicatif gérant le catalogue de sources sonores et l'import de fichiers WAV.
+/// </summary>
 public sealed class AudioSourceService
 {
     private readonly IAudioSourceRepository _repository;

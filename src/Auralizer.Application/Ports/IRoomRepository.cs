@@ -2,6 +2,9 @@ using Auralizer.Domain.Entities;
 
 namespace Auralizer.Application.Ports;
 
+/// <summary>
+/// Port de persistance du catalogue des salles d'écoute disponibles.
+/// </summary>
 public interface IRoomRepository
 {
     Task<IReadOnlyList<Room>> GetAllAsync(CancellationToken cancellationToken = default);

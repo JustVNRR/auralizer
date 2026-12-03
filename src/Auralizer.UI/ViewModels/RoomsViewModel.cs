@@ -9,6 +9,9 @@ using CommunityToolkit.Mvvm.Input;
 
 namespace Auralizer.UI.ViewModels;
 
+/// <summary>
+/// ViewModel dédié à la gestion, l'inspection métrique et le chargement moteur des salles glTF 2.0 (.glb).
+/// </summary>
 public sealed partial class RoomsViewModel : ViewModelBase
 {
     private readonly RoomService _roomService;

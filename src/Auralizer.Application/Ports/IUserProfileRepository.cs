@@ -2,6 +2,9 @@ using Auralizer.Domain.Entities;
 
 namespace Auralizer.Application.Ports;
 
+/// <summary>
+/// Port de persistance des profils d'auditeurs et de leur association HRTF.
+/// </summary>
 public interface IUserProfileRepository
 {
     Task<IReadOnlyList<UserProfile>> GetAllAsync(CancellationToken cancellationToken = default);

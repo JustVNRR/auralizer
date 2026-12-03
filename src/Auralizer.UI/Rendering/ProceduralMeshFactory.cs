@@ -28,6 +28,9 @@ public enum InstrumentArchetype
     Harp = 18,
 }
 
+/// <summary>
+/// Génère les maillages procéduraux d'instruments, l'avatar auditeur, les lignes de grille métrique et les arêtes de la maquette acoustique.
+/// </summary>
 public static class ProceduralMeshFactory
 {
     public static InstrumentArchetype InferArchetype(

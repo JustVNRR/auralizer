@@ -21,6 +21,9 @@ public sealed record SceneReverbSettings(
     ReverbMode Mode,
     float WetMix);
 
+/// <summary>
+/// Instantané de position et d'orientation (repère main droite) de l'auditeur sérialisé dans un fichier scène.
+/// </summary>
 public sealed record SceneListenerSnapshot(
     float PosX,
     float PosY,
@@ -48,6 +51,9 @@ public sealed record SceneListenerSnapshot(
             new Vector3D(UpX, UpY, UpZ)).Normalized();
 }
 
+/// <summary>
+/// Description sérialisable d'une source positionnée et de ses réglages de mixage dans une scène sauvegardée.
+/// </summary>
 public sealed record SceneSourceDocument(
     Guid AudioSourceId,
     string Label,
@@ -65,6 +71,9 @@ public sealed record SceneSourceDocument(
     bool LoopPlayback,
     string ColorHex);
 
+/// <summary>
+/// Document racine de persistance d'une scène (.auralscene.json) regroupant salle, auditeur, réverbération et sources.
+/// </summary>
 public sealed record SceneDocument(
     int SchemaVersion,
     string Name,
