@@ -103,9 +103,22 @@ Auralizer n'intègre pas de modeleur 3D : les maquettes visuelles, maquettes aco
 
 Dans l'onglet **Auditeurs** :
 
-* Créez et sélectionnez plusieurs profils d'auditeurs avec leur propre fichier **HRTF `.sofa`** (catalogue intégré dont `hrtfGardnerDiff.sofa`, ou import personnalisé).
-* Pour installer des jeux HRTF **SADIE II** libres supplémentaires (`KEMAR D1`, `Neumann KU100 D2`), exécutez `scripts\fetch-hrtf-assets.ps1`.
+* Créez et sélectionnez plusieurs profils d'auditeurs avec leur propre fichier **HRTF `.sofa`** (import personnalisé ou profils présents dans `data/hrtf/`). Les fichiers `.sofa` ne sont pas versionnés dans le dépôt Git (`data/` est ignoré) : seuls le manifeste `assets/hrtf/catalog.json` et le script de téléchargement sont inclus.
 * Utilisez le test de localisation **`G / C / D`** (ancré sur la position courante de l'auditeur, réverbération isolée) pour vérifier l'image stéréo/binaurale.
+
+### Télécharger des profils HRTF libres (`.sofa`)
+
+Pour installer automatiquement les jeux HRTF **SADIE II** libres (licence *Apache-2.0*) dans `data/hrtf/` :
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\fetch-hrtf-assets.ps1
+```
+
+Liens directs des profils téléchargés par le script et portail de référence :
+
+* **SADIE II — KEMAR (D1)** : <https://sofacoustics.org/data/database/sadie/D1_48K_24bit_256tap_FIR_SOFA.sofa>
+* **SADIE II — Neumann KU100 (D2)** : <https://sofacoustics.org/data/database/sadie/D2_48K_24bit_256tap_FIR_SOFA.sofa>
+* **Autres bases HRTF libres (SOFA Acoustics)** : <https://www.sofaconventions.org/> · <https://sofacoustics.org/data/database/>
 
 ---
 
