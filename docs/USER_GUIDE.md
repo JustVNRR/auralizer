@@ -1,4 +1,4 @@
-[← Retour au README](../README.md)
+[← Retour à l'accueil](index.md) · [Dépôt GitHub](https://github.com/JustVNRR/auralizer)
 
 # Guide utilisateur — Auralizer
 
@@ -98,4 +98,4 @@ Dans l'onglet **Auditeurs** :
 
 ---
 
-[← Retour au README](../README.md)
+[← Retour à l'accueil](index.md) · [Dépôt GitHub](https://github.com/JustVNRR/auralizer)

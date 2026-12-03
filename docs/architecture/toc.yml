@@ -1,0 +1,10 @@
+- name: Vue d'ensemble & Architecture hexagonale
+  href: overview.md
+- name: Moteur audio C++20 & Pipeline DSP
+  href: audio-dsp-pipeline.md
+- name: Plugins de réverbération (ABI C)
+  href: reverb-plugin-abi.md
+- name: Studio 3D (OpenGL) & UI MVVM
+  href: rendering-and-mvvm.md
+- name: Concerts, scènes & export WAV
+  href: scenes-and-offline-export.md

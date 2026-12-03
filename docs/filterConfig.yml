@@ -1,0 +1,13 @@
+apiRules:
+  - exclude:
+      uidRegex: ^CompiledAvaloniaXaml
+      type: Namespace
+  - exclude:
+      uidRegex: ^Auralizer\.UI\.Views
+      type: Namespace
+  - exclude:
+      uidRegex: ^Auralizer\.UI\.Converters
+      type: Namespace
+  - exclude:
+      uidRegex: ^Auralizer\.UI\.(App|Program|MainWindow)$
+      type: Type

@@ -1,0 +1,61 @@
+{
+  "metadata": [
+    {
+      "src": [
+        {
+          "src": "../bin/x64/Auralizer.UI/release",
+          "files": [
+            "Auralizer.Domain.dll",
+            "Auralizer.Application.dll",
+            "Auralizer.Infrastructure.dll",
+            "Auralizer.UI.dll"
+          ]
+        }
+      ],
+      "output": "api",
+      "filter": "filterConfig.yml",
+      "namespaceLayout": "nested",
+      "memberLayout": "samePage"
+    }
+  ],
+  "build": {
+    "content": [
+      {
+        "files": [
+          "toc.yml",
+          "index.md",
+          "USER_GUIDE.md",
+          "REVERB_PLUGIN_SDK.md",
+          "architecture/**.{md,yml}",
+          "api/**.yml"
+        ]
+      }
+    ],
+    "resource": [
+      {
+        "files": [
+          "images/**"
+        ]
+      }
+    ],
+    "dest": "../bin/docs/site",
+    "template": [
+      "default",
+      "modern"
+    ],
+    "globalMetadata": {
+      "_appTitle": "Auralizer",
+      "_appName": "Auralizer",
+      "_appLogoPath": "images/auralizer-nav.png",
+      "_appFaviconPath": "images/auralizer-logo.png",
+      "_appFooter": "Auralizer — Documentation technique et utilisateur",
+      "_enableSearch": true,
+      "_enableNewTab": true,
+      "_disableContribution": false,
+      "_gitContribute": {
+        "repo": "https://github.com/JustVNRR/auralizer",
+        "branch": "main"
+      }
+    }
+  }
+}

@@ -8,7 +8,7 @@ Vous pouvez ainsi développer, optimiser ou remplacer un algorithme de réverbé
 
 ## 1. En-tête & CMake SDK
 
-Le contrat complet est défini dans [native/reverb_api/include/auralizer/reverb_plugin_api.h](../native/reverb_api/include/auralizer/reverb_plugin_api.h) et exposé par le package CMake [native/reverb_api/CMakeLists.txt](../native/reverb_api/CMakeLists.txt) (cible `Auralizer::ReverbApi`, standard `C++20`).
+Le contrat complet est défini dans [native/reverb_api/include/auralizer/reverb_plugin_api.h](https://github.com/JustVNRR/auralizer/blob/main/native/reverb_api/include/auralizer/reverb_plugin_api.h) et exposé par le package CMake [native/reverb_api/CMakeLists.txt](https://github.com/JustVNRR/auralizer/blob/main/native/reverb_api/CMakeLists.txt) (cible `Auralizer::ReverbApi`, standard `C++20`).
 
 Point d'entrée unique à exporter depuis votre DLL :
 

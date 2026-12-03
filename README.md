@@ -8,6 +8,7 @@
 
 [![CI](https://img.shields.io/badge/CI-GitHub%20Actions-2088FF?logo=githubactions&logoColor=white)](.github/workflows/ci.yml)
 [![CodeQL](https://img.shields.io/badge/CodeQL-Security%20Analysis-24292F?logo=github&logoColor=white)](.github/workflows/codeql.yml)
+[![Docs](https://img.shields.io/badge/Docs-DocFX%20%7C%20GitHub%20Pages-0A66C2?logo=readthedocs&logoColor=white)](https://justvnrr.github.io/auralizer/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](https://opensource.org/licenses/MIT)
 [![.NET 10](https://img.shields.io/badge/.NET-10.0-512BD4?logo=dotnet&logoColor=white)](https://dotnet.microsoft.com/)
 [![C++20](https://img.shields.io/badge/C%2B%2B-20-00599C?logo=cplusplus&logoColor=white)](https://isocpp.org/)
@@ -149,6 +150,8 @@ auralizer/
 │   └── Auralizer.Native.Tests/         # Tests unitaires et benchmark C++ (CppUnitTest)
 ├── tests/Auralizer.Tests/              # Tests unitaires, UI headless, scènes, E2E WAV & benchmark
 ├── docs/
+│   ├── docfx.json                      # Configuration DocFX (template modern + référence API)
+│   ├── architecture/                   # Architecture hexagonale, pipeline DSP C++20, ABI C, OpenGL/MVVM
 │   ├── USER_GUIDE.md                   # Guide utilisateur détaillé
 │   └── REVERB_PLUGIN_SDK.md            # SDK pour compiler un plugin de réverbération externe
 ├── scripts/                            # Scripts PowerShell & Python (deps, HRTF, maquettes, icône, packaging)
@@ -160,7 +163,16 @@ auralizer/
 
 ## Documentation
 
+* **Portail DocFX (GitHub Pages)** : [https://justvnrr.github.io/auralizer/](https://justvnrr.github.io/auralizer/)
+* **Architecture technique** : [docs/architecture/overview.md](docs/architecture/overview.md)
 * **Guide utilisateur** : [docs/USER_GUIDE.md](docs/USER_GUIDE.md)
 * **SDK Plugin de réverbération externe (ABI C / CUDA / OptiX)** : [docs/REVERB_PLUGIN_SDK.md](docs/REVERB_PLUGIN_SDK.md)
 * **Feuille de route** : [ROADMAP.md](ROADMAP.md)
 * **Historique des versions** : [CHANGELOG.md](CHANGELOG.md)
+
+Pour générer et prévisualiser le site DocFX en local (après un build Release) :
+
+```powershell
+dotnet tool restore
+dotnet docfx docs\docfx.json --serve
+```
