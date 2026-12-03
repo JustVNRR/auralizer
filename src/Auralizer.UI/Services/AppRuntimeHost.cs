@@ -30,7 +30,7 @@ public sealed class AppRuntimeHost : IDisposable
 
     public static AppRuntimeHost CreateDefault(Func<TopLevel?> topLevelProvider)
     {
-        (string dataRoot, string? legacyAssets, string? catalogPath) = ResolvePaths();
+        (string dataRoot, string? legacyAssets, string? catalogPath, string? visualRoomsPath) = ResolvePaths();
         Directory.CreateDirectory(dataRoot);
         string dbPath = Path.Combine(dataRoot, "auralizer.db");
 
@@ -79,16 +79,16 @@ public sealed class AppRuntimeHost : IDisposable
             sp.GetRequiredService<Scene3DViewModel>(),
             sp.GetRequiredService<IAudioEnginePort>(),
             sp.GetRequiredService<IDataSeeder>(),
-            new SeedOptions(dataRoot, legacyAssets, catalogPath)));
+            new SeedOptions(dataRoot, legacyAssets, catalogPath, visualRoomsPath)));
 
         ServiceProvider provider = services.BuildServiceProvider();
         AuralizerDbContext db = provider.GetRequiredService<AuralizerDbContext>();
         db.Database.EnsureCreated();
 
-        return new AppRuntimeHost(provider, new SeedOptions(dataRoot, legacyAssets, catalogPath));
+        return new AppRuntimeHost(provider, new SeedOptions(dataRoot, legacyAssets, catalogPath, visualRoomsPath));
     }
 
-    private static (string DataRoot, string? LegacyAssets, string? CatalogPath) ResolvePaths()
+    private static (string DataRoot, string? LegacyAssets, string? CatalogPath, string? VisualRoomsPath) ResolvePaths()
     {
         string? repoRoot = null;
         string? legacyAssets = null;
@@ -128,7 +128,16 @@ public sealed class AppRuntimeHost : IDisposable
             catalogPath = null;
         }
 
-        return (dataRoot, legacyAssets, catalogPath);
+        string localVisualRooms = Path.Combine(AppContext.BaseDirectory, "assets", "rooms");
+        string? visualRoomsPath = Directory.Exists(localVisualRooms)
+            ? localVisualRooms
+            : (repoRoot is not null ? Path.Combine(repoRoot, "assets", "rooms") : null);
+        if (visualRoomsPath is not null && !Directory.Exists(visualRoomsPath))
+        {
+            visualRoomsPath = null;
+        }
+
+        return (dataRoot, legacyAssets, catalogPath, visualRoomsPath);
     }
 
     public void Dispose()

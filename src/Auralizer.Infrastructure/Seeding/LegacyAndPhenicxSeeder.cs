@@ -189,6 +189,26 @@ public sealed class LegacyAndPhenicxSeeder(
             materialsAdded = Math.Max(0, afterCount - beforeCount);
         }
 
+        Room? legacyStudio = await _roomRepository.GetByNameAsync("Studio", cancellationToken).ConfigureAwait(false);
+        if (legacyStudio is { IsSeeded: true })
+        {
+            await _roomRepository.DeleteAsync(legacyStudio.Id, cancellationToken).ConfigureAwait(false);
+        }
+
+        string? visualRoomsDir = options.VisualRoomsRootPath;
+        if (string.IsNullOrWhiteSpace(visualRoomsDir) && !string.IsNullOrWhiteSpace(options.HrtfCatalogManifestPath))
+        {
+            string? manifestDir = Path.GetDirectoryName(options.HrtfCatalogManifestPath);
+            if (!string.IsNullOrWhiteSpace(manifestDir))
+            {
+                string candidate = Path.GetFullPath(Path.Combine(manifestDir, "..", "rooms"));
+                if (Directory.Exists(candidate))
+                {
+                    visualRoomsDir = candidate;
+                }
+            }
+        }
+
         int roomsAdded = 0;
         string legacyRoomsDir = Path.Combine(soundstageDir, "rooms");
         if (Directory.Exists(legacyRoomsDir))
@@ -196,6 +216,11 @@ public sealed class LegacyAndPhenicxSeeder(
             foreach (string srcRoom in Directory.EnumerateFiles(legacyRoomsDir, "*.glb"))
             {
                 string fileName = Path.GetFileName(srcRoom);
+                if (string.Equals(fileName, "Studio.glb", StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+
                 string dstRoom = Path.Combine(roomsDir, fileName);
                 if (!File.Exists(dstRoom))
                 {
@@ -206,9 +231,49 @@ public sealed class LegacyAndPhenicxSeeder(
                 string roomName = string.IsNullOrWhiteSpace(geometry.RoomName)
                     ? Path.GetFileNameWithoutExtension(dstRoom)
                     : geometry.RoomName;
-
-                if (await _roomRepository.GetByNameAsync(roomName, cancellationToken).ConfigureAwait(false) is not null)
+                if (string.Equals(roomName, "Studio", StringComparison.OrdinalIgnoreCase))
                 {
+                    continue;
+                }
+
+                string resolvedVisualPath = dstRoom;
+                if (!string.IsNullOrWhiteSpace(visualRoomsDir))
+                {
+                    string srcVisual = Path.Combine(visualRoomsDir, $"{roomName}_visual.glb");
+                    if (File.Exists(srcVisual))
+                    {
+                        string dstVisual = Path.Combine(roomsDir, $"{roomName}_visual.glb");
+                        FileInfo srcInfo = new(srcVisual);
+                        FileInfo dstInfo = new(dstVisual);
+                        if (!dstInfo.Exists ||
+                            dstInfo.Length != srcInfo.Length ||
+                            srcInfo.LastWriteTimeUtc > dstInfo.LastWriteTimeUtc)
+                        {
+                            File.Copy(srcVisual, dstVisual, overwrite: true);
+                        }
+
+                        resolvedVisualPath = dstVisual;
+                    }
+                }
+
+                Room? existing = await _roomRepository.GetByNameAsync(roomName, cancellationToken).ConfigureAwait(false);
+                if (existing is not null)
+                {
+                    if (existing.IsSeeded &&
+                        !string.Equals(existing.VisualModelPath, resolvedVisualPath, StringComparison.OrdinalIgnoreCase))
+                    {
+                        existing.UpdateGeometryMetrics(
+                            resolvedVisualPath,
+                            existing.AcousticModelPath,
+                            existing.MaterialsCatalogPath,
+                            existing.SurfaceCount,
+                            existing.TriangleCount,
+                            existing.ApproximateVolumeM3,
+                            existing.TotalSurfaceAreaM2,
+                            existing.Bounds);
+                        await _roomRepository.UpdateAsync(existing, cancellationToken).ConfigureAwait(false);
+                    }
+
                     continue;
                 }
 
@@ -217,7 +282,7 @@ public sealed class LegacyAndPhenicxSeeder(
                     geometry.LegacyRoomId,
                     roomName,
                     $"Salle seedée depuis {fileName}",
-                    dstRoom,
+                    resolvedVisualPath,
                     dstRoom,
                     targetMaterialsPath,
                     geometry.Surfaces.Count,

@@ -1,6 +1,8 @@
 using System.IO.Compression;
 using System.Text;
 using Auralizer.Application.Ports;
+using Auralizer.Domain.Entities;
+using Auralizer.Domain.ValueObjects;
 using Auralizer.Infrastructure.Assets;
 using Auralizer.Infrastructure.Persistence;
 using Auralizer.Infrastructure.Seeding;
@@ -63,6 +65,60 @@ public sealed class LegacyAndPhenicxSeederTests : IDisposable
         Assert.Single(await db.UserProfiles.ToListAsync());
         Assert.Single(await db.Rooms.ToListAsync());
         Assert.Equal(3, (await db.AudioSources.ToListAsync()).Count);
+    }
+
+    [Fact]
+    public async Task SeederExcludesStudioAndRemovesPreviouslySeededStudio()
+    {
+        string legacyRoot = Path.Combine(_tempDir, "legacy_studio");
+        string dataRoot = Path.Combine(_tempDir, "data_studio");
+        Directory.CreateDirectory(dataRoot);
+        string dbPath = Path.Combine(dataRoot, "auralizer.db");
+        string manifestPath = Path.Combine(_tempDir, "catalog_studio.json");
+
+        PrepareSyntheticLegacyTree(legacyRoot, manifestPath);
+        string studioGlb = Path.Combine(legacyRoot, "soundstage", "rooms", "Studio.glb");
+        SharpGltfRoomGeometryLoaderTests.WriteSyntheticBoxRoomGlb(studioGlb, 5f, 3f, 6f);
+
+        DbContextOptions<AuralizerDbContext> options = new DbContextOptionsBuilder<AuralizerDbContext>()
+            .UseSqlite($"Data Source={dbPath}")
+            .Options;
+
+        await using AuralizerDbContext db = new(options);
+        await db.Database.EnsureCreatedAsync();
+
+        SqliteRoomRepository roomRepo = new(db);
+        await roomRepo.AddAsync(new Room(
+            Guid.NewGuid(),
+            6,
+            "Studio",
+            "Legacy seeded studio",
+            studioGlb,
+            studioGlb,
+            null,
+            19,
+            38,
+            90f,
+            126f,
+            new BoundingBox3D(new Vector3D(0f, 0f, -6f), new Vector3D(5f, 3f, 0f)),
+            isSeeded: true));
+
+        LegacyAndPhenicxSeeder seeder = new(
+            new SqliteUserProfileRepository(db),
+            new SqliteAcousticMaterialRepository(db),
+            roomRepo,
+            new SqliteAudioSourceRepository(db),
+            new SharpGltfRoomGeometryLoader(),
+            new SofaFileValidator(),
+            new WavMetadataReader());
+
+        SeedSummary summary = await seeder.SeedAsync(new SeedOptions(dataRoot, legacyRoot, manifestPath));
+
+        Assert.Equal(1, summary.RoomsAdded);
+        IReadOnlyList<Room> persistedRooms = await roomRepo.GetAllAsync();
+        Room onlyRoom = Assert.Single(persistedRooms);
+        Assert.DoesNotContain(persistedRooms, r => string.Equals(r.Name, "Studio", StringComparison.OrdinalIgnoreCase));
+        Assert.NotEqual("Studio", onlyRoom.Name);
     }
 
     private static void PrepareSyntheticLegacyTree(string legacyRoot, string manifestPath)

@@ -3,7 +3,8 @@ namespace Auralizer.Application.Ports;
 public sealed record SeedOptions(
     string DataRootPath,
     string? LegacyAssetsRootPath = null,
-    string? HrtfCatalogManifestPath = null);
+    string? HrtfCatalogManifestPath = null,
+    string? VisualRoomsRootPath = null);
 
 public sealed record SeedSummary(
     int UsersAdded,
