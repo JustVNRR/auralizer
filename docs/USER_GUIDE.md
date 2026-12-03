@@ -1,0 +1,101 @@
+[← Retour au README](../README.md)
+
+# Guide utilisateur — Auralizer
+
+Ce guide décrit l'interface du studio, les modes de caméra, les raccourcis clavier/souris et les principaux workflows d'écoute binaurale dans **Auralizer**.
+
+---
+
+## 1. Prise en main rapide
+
+1. **Lancez l'application** (`Auralizer.UI.exe`) : elle démarre directement dans la **Scène sonore 3D** en vue **1re personne**.
+2. **Choisissez votre salle** dans le sélecteur de la barre d'outils supérieure (ex. `Musikverein`, `Pleyel`, `Studio`) ainsi que le périphérique de sortie audio **WASAPI**.
+3. **Chargez un concert ou une source** dans le sélecteur unifié en haut du panneau droit, puis cliquez sur le bouton **Charger** *(un curseur sablier et une barre de progression indiquent le chargement asynchrone)*.
+4. **Déplacez-vous librement** dans la salle au clavier (`Z`/`Q`/`S`/`D` ou flèches) ou à la souris, et utilisez `Espace` pour mettre en pause ou reprendre la lecture.
+
+---
+
+## 2. Vue d'ensemble de l'interface
+
+| Zone | Rôle |
+| :--- | :--- |
+| **Rail latéral gauche** | Basculer entre le thème sombre/clair, passer en **plein écran immersif (`F11`)**, et naviguer entre les 4 sections : **Scène sonore**, **Salles**, **Sources** et **Auditeurs**. |
+| **Barre d'outils supérieure** | Ouvrir / sauvegarder une scène (`Ctrl+O` / `Ctrl+S`), choisir la salle d'écoute, activer/couper la réverbération, sélectionner le plugin/mode (`Hybrid`, `Parametric`, `Convolution`, `FDN Light`), ajuster le niveau *wet*, choisir la sortie WASAPI, activer/couper le moteur audio ou l'**Auto-dégradation DSP**, et piloter la vue (`V`, `R`, `M`). |
+| **Viewport 3D & HUD** | Rendu OpenGL temps réel de la salle et des pupitres orientés vers le public, avatar binaural en vue Orbite, étiquettes 3D et encart HUD translucide en haut à gauche (salle active, position `(X, Y, Z)`, cap `Yaw`, aide rapide). |
+| **Inspecteur droit** | Sélecteur unifié Concert / Source anéchoïque, boutons **Charger** et **Décharger toutes les sources**, liste des pupitres avec contrôles individuels, et éditeur fin `(X, Y, Z)` + **Gain (dB)** du pupitre sélectionné. |
+| **Barre de transport & pied de fenêtre** | Lecture/Pause (`Espace`), Arrêt, Export WAV binaural, curseur *Seek* global, barre de progression du chargement ; en pied de fenêtre, alertes DSP, auditeur actif, salle active, **RT60** estimé à 1 kHz, charge **DSP**, CPU **Réverb** et nombre de **Rayons**. |
+
+---
+
+## 3. Navigation 3D, caméras et raccourcis
+
+### Modes de vue et plein écran immersif
+
+* **1re personne (par défaut)** : vous entendez exactement depuis la position et l'orientation de la caméra ; chaque déplacement modifie la scène acoustique en temps réel.
+* **Orbite (`V`)** : caméra 3ᵉ personne en surplomb centrée sur l'auditeur, reculée automatiquement à **80 %** de la distance maximale possible tout en restant à l'intérieur des limites de la salle.
+* **Plein écran immersif (`F11` / `Échap`)** : masque le rail latéral, les barres d'outils, l'inspecteur droit et la télémétrie pour afficher uniquement le viewport 3D bord à bord et son encart HUD. S'il est activé depuis un autre onglet, l'application bascule automatiquement vers la **Scène sonore**.
+
+### Raccourcis globaux et studio
+
+| Action | Raccourci |
+| :--- | :--- |
+| Activer / quitter le mode plein écran immersif | `F11` |
+| Quitter le mode plein écran immersif | `Échap` (`Escape`) |
+| Ouvrir une scène (`.auralscene.json`) | `Ctrl + O` |
+| Sauvegarder la scène (`.auralscene.json`) | `Ctrl + S` |
+| Lecture / Pause du concert | `Espace` (`Space`) |
+| Basculer le point de vue (`1re personne` ↔ `Orbite`) | `V` |
+| Recentrer la caméra sur la salle | `R` |
+| Basculer Maquette visuelle ↔ Maquette acoustique (Embree) | `M` |
+
+### Navigation et manipulation 3D (clavier et souris)
+
+| Action | Contrôle |
+| :--- | :--- |
+| Avancer / Reculer / Gauche / Droite (`1re pers.` / cible `Orbite`) | `↑`/`↓`/`←`/`→` ou `Z`/`Q`/`S`/`D` ou `W`/`A`/`S`/`D` |
+| Avancer / Reculer (`1re pers.`) · Zoomer / Dézoomer (`Orbite`) | **Molette souris** |
+| Monter / Descendre en altitude | **Clic droit maintenu + Molette**, ou `Maj + ↑`/`↓`, ou `E`/`C` |
+| Accélérer le déplacement (×2,5) | `Maj` (`Shift`) |
+| Tourner la tête (`1re pers.`) / Orbiter autour de l'auditeur (`Orbite`) | **Clic gauche ou droit + glisser**, ou `Ctrl + ←`/`→`/`↑`/`↓` |
+| Panoramique de la cible (mode `Orbite`) | **Clic milieu + glisser** |
+| Sélectionner / déplacer une source au sol ou sur un axe `(X, Y, Z)` | **Clic gauche** sur une source puis glisser sur le plan ou le gizmo |
+| Supprimer la source sélectionnée | `Suppr` (`Delete`) |
+
+---
+
+## 4. Concerts multipistes, sources et mixage
+
+* **Catalogue unifié** : sélectionnez un concert **PHENICX** (`Mozart` 10 pistes, `Beethoven` 20 pistes, `Mahler` 30 pistes, `Bruckner` 39 pistes) ou une source anéchoïque individuelle.
+* **Placement scénique** : lors du chargement d'un concert, les pupitres sont disposés automatiquement en arc symphonique sur la scène détectée (`RoomStageResolver`), orientés face au public.
+* **Contrôles par pupitre** : chaque ligne de la liste **Pupitres** propose lecture/pause individuelle (`▶/⏸`), muet (**M**), solo (**S**), lecture en boucle, affichage/masquage de son étiquette 3D et suppression (**✕**).
+* **Réglages fins** : en bas de l'inspecteur droit, ajustez manuellement les coordonnées `X`, `Y`, `Z` (en mètres) et le gain (`-48 dB` à `+12 dB`) de la source sélectionnée.
+
+---
+
+## 5. Salles 3D, réverbération et maquette acoustique
+
+* **Salles seedées & import `.glb`** : 6 salles prêtes à l'emploi (`Amphitheater`, `BeauxArts`, `Elmia`, `Musikverein`, `Pleyel`, `Studio`) dotées de maquettes architecturales dédiées (`*_visual.glb`). Vous pouvez également importer vos propres modèles glTF 2.0 dans l'onglet **Salles**.
+* **Vue acoustique (`M`)** : bascule sur le maillage acoustique Embree coloré selon le coefficient d'absorption moyen `α` (`< 0,10`, `0,10–0,25`, `0,25–0,50`, `≥ 0,50`) avec arêtes de surface.
+* **Coupure hors salle** : si l'auditeur sort de l'enveloppe de la salle, le champ direct et la réverbération sont automatiquement coupés jusqu'à son retour à l'intérieur.
+* **Plugins et garde-fou DSP** : choisissez à chaud entre `Steam Audio` (`Hybrid`, `Parametric`, `Convolution`) et `FDN Light` (Sabine/Eyring + FDN 8 canaux). Avec l'**Auto-dégradation** active, `DspLoadGuard` allège automatiquement les paramètres au-delà de 75 % de charge DSP.
+
+---
+
+## 6. Auditeurs et profils HRTF (`.sofa`)
+
+Dans l'onglet **Auditeurs** :
+
+* Créez et sélectionnez plusieurs profils d'auditeurs avec leur propre fichier **HRTF `.sofa`** (catalogue intégré dont `hrtfGardnerDiff.sofa`, ou import personnalisé).
+* Pour installer des jeux HRTF **SADIE II** libres supplémentaires (`KEMAR D1`, `Neumann KU100 D2`), exécutez `scripts\fetch-hrtf-assets.ps1`.
+* Utilisez le test de localisation **`G / C / D`** (ancré sur la position courante de l'auditeur, réverbération isolée) pour vérifier l'image stéréo/binaurale.
+
+---
+
+## 7. Sauvegarde de scène et export WAV binaural
+
+* **Scènes `.auralscene.json`** (`Ctrl+S` / `Ctrl+O`) : enregistrent la salle active, le contexte audio/HRTF, la position de l'auditeur ainsi que toutes les sources placées (coordonnées, gain, état de lecture, étiquettes).
+* **Export Binaural WAV** (bouton flèche vers le bas dans la barre de transport) : effectue un rendu stéréo RIFF/WAVE *offline* déterministe en **48 kHz / 16 bits** sans interrompre l'écoute WASAPI en cours.
+
+---
+
+[← Retour au README](../README.md)
