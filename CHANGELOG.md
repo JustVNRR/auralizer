@@ -6,7 +6,21 @@ Le format repose sur [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), e
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-03 — Studio 3D immersif, maquettes architecturales GLB, documentation DocFX et CI/Sécurité
+
 ### Ajouté
+- **Maquettes architecturales GLB & placement scénique (`assets/rooms/*_visual.glb`, `RoomStageResolver`, `ProceduralMeshFactory`)** :
+  - Génération et packaging des maquettes visuelles dédiées pour les grandes salles (`Amphitheater`, `BeauxArts`, `Elmia`, `Musikverein`, `Pleyel`) avec bascule à chaud (`M`) vers la maquette acoustique Embree.
+  - Placement scénique automatique en arc symphonique selon la scène détectée, modèles procéduraux détaillés d'instruments orientés vers le public, et caméra **Orbite (`V`)** bornée à l'intérieur de la salle.
+- **Studio 3D immersif & ergonomie (`Scene3DView`, `MainWindow`, `CameraController`, `SceneViewportControl`)** :
+  - Navigation souris à la molette (**Molette** pour avancer/reculer en 1re personne ou zoomer en Orbite ; **Clic droit + Molette** pour monter/descendre en altitude).
+  - Interface pilotée par icônes, sélecteur unifié Concert / Source anéchoïque, chargement asynchrone avec barre de progression, étiquettes 3D par pupitre, et mode **plein écran immersif (`F11` / `Échap`)**.
+  - Logo applicatif et icône Windows personnalisée (`assets/auralizer-logo.png`, `src/Auralizer.UI/Assets/auralizer.ico`).
+- **Documentation DocFX, GitHub Pages & Guides (`docs/`)** :
+  - Portail de documentation **DocFX** (`docs/docfx.json`, guides d'architecture, référence API XML) déployé automatiquement sur GitHub Pages (`.github/workflows/docs.yml`).
+  - Guide utilisateur complet ([docs/USER_GUIDE.md](docs/USER_GUIDE.md)) documentant le studio, le workflow de modélisation externe **Blender → `.glb`** et les liens de téléchargement d'enregistrements anéchoïques libres (Aalto University, Zenodo PHENICX-Anechoic).
+- **Sécurité & automatisation des dépendances (`.github/dependabot.yml`)** :
+  - Surveillance hebdomadaire Dependabot pour les paquets NuGet (alignée sur `.NET 10` et `xunit.v3 3.x`) et les GitHub Actions.
 - **Navigation clavier complète aux flèches (`CameraController`, `SceneViewportControl`)** :
   - `↑` / `↓` / `←` / `→` pour avancer, reculer et se déplacer latéralement ;
   - `Maj + ↑` / `Maj + ↓` pour monter / descendre ;
@@ -21,9 +35,10 @@ Le format repose sur [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), e
 
 ### Modifié
 - **Interface Studio 3D simplifiée** : ouverture directe sur `Studio 3D (Écoute)` en mode `1re pers.` par défaut avec `Musikverein` chargée, démarrage automatique WASAPI, barre directe **Salle / Réverb ON-OFF / Mode / Niveau / RT60** dans la vue 3D, et lecture immédiate sur `+ Placer` et `Charger concert`.
+- **Tests & CI/CD** : migration de `Auralizer.Tests` vers le runner natif **Microsoft.Testing.Platform (MTP)** sous `.NET 10` (`global.json`, `.github/workflows/ci.yml`, `README.md`), mise à niveau vers **CodeQL Action v4** avec filtrage SARIF de `native/third_party/`, et mise à jour des GitHub Actions vers Node 24 (`#1`).
 
 ### Tests
-- `Auralizer.Native.Tests` (11/11) et `Auralizer.Tests` (50/50), dont `ListenerOutsideRoomProducesSilenceAndReEnteringRestoresAudio`, `ListenerOutsideRoomIsSilentAndInsideRoomIsAudible`, `PlayLocalizationTestPositionsSourceRelativeToListenerAndRestoresReverb`, `SceneViewportReceivesMouseDragWheelAndKeyboardInput`, `SceneViewportSupportsArrowShiftAndCtrlNavigation` et `AllReverbModesProduceAudibleTailAfterHotSwapOnHallGeometry`.
+- `Auralizer.Native.Tests` (11/11) et `Auralizer.Tests` (65/65 sous MTP), dont `ListenerOutsideRoomProducesSilenceAndReEnteringRestoresAudio`, `ListenerOutsideRoomIsSilentAndInsideRoomIsAudible`, `PlayLocalizationTestPositionsSourceRelativeToListenerAndRestoresReverb`, `SceneViewportReceivesMouseDragWheelAndKeyboardInput`, `SceneViewportSupportsArrowShiftAndCtrlNavigation` et `AllReverbModesProduceAudibleTailAfterHotSwapOnHallGeometry`.
 
 ## [1.0.0] - 2026-12-02 — Sprint 7 : Performance 39 sources, dégradation gracieuse, sécurité CodeQL, packaging Windows et documentation
 
@@ -170,3 +185,14 @@ Le format repose sur [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), e
 ### Tests
 - Suite C++ (`Auralizer.Native.Tests`) vérifiant les versions ABI du moteur et le chargement dynamique (`LoadLibraryW`) de `reverb_fdn_light.dll`.
 - Suite C# xUnit (`Auralizer.Tests`) vérifiant `Vector3D` et l'interop P/Invoke avec `AuralizerEngine.dll`.
+
+[Unreleased]: https://github.com/JustVNRR/auralizer/compare/v1.1.0...HEAD
+[1.1.0]: https://github.com/JustVNRR/auralizer/compare/v1.0.0...v1.1.0
+[1.0.0]: https://github.com/JustVNRR/auralizer/compare/v0.7.0...v1.0.0
+[0.7.0]: https://github.com/JustVNRR/auralizer/compare/v0.6.0...v0.7.0
+[0.6.0]: https://github.com/JustVNRR/auralizer/compare/v0.5.0...v0.6.0
+[0.5.0]: https://github.com/JustVNRR/auralizer/compare/v0.4.0...v0.5.0
+[0.4.0]: https://github.com/JustVNRR/auralizer/compare/v0.3.0...v0.4.0
+[0.3.0]: https://github.com/JustVNRR/auralizer/compare/v0.2.0...v0.3.0
+[0.2.0]: https://github.com/JustVNRR/auralizer/compare/v0.1.0...v0.2.0
+[0.1.0]: https://github.com/JustVNRR/auralizer/releases/tag/v0.1.0
