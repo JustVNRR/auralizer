@@ -7,6 +7,7 @@ using Auralizer.Infrastructure.Persistence;
 using Auralizer.UI;
 using Auralizer.UI.Controls;
 using Auralizer.UI.Rendering;
+using Auralizer.UI.Services;
 using Auralizer.UI.ViewModels;
 using Avalonia;
 using Avalonia.Controls;
@@ -345,6 +346,63 @@ public sealed class MainWindowHeadlessTests : IDisposable
         window.Close();
     }
 
+    [Fact]
+    public async Task CheckForUpdatesExposesPendingUpdateAndStopsAudioOnApply()
+    {
+        DbContextOptions<AuralizerDbContext> dbOptions = new DbContextOptionsBuilder<AuralizerDbContext>()
+            .UseSqlite($"Data Source={_dbPath}")
+            .Options;
+
+        await using AuralizerDbContext db = new(dbOptions);
+        await db.Database.EnsureCreatedAsync();
+
+        using FakeAudioEnginePort engine = new();
+        engine.StartAudio();
+        FakeFilePickerService picker = new();
+        SharpGltfRoomGeometryLoader gltfLoader = new();
+        SharpGltfVisualMeshLoader visualLoader = new();
+        SqliteAcousticMaterialRepository materialRepo = new(db);
+        AudioSourceService sourceService = new(new SqliteAudioSourceRepository(db), new WavMetadataReader());
+
+        FakeAppUpdateService updateService = new("1.2.0");
+        MainWindowViewModel mainVm = new(
+            new UsersViewModel(new UserProfileService(new SqliteUserProfileRepository(db), new SofaFileValidator()), engine, picker),
+            new RoomsViewModel(new RoomService(new SqliteRoomRepository(db), gltfLoader), materialRepo, gltfLoader, engine, picker),
+            new SourcesViewModel(sourceService, engine, picker),
+            new AudioSettingsViewModel(engine),
+            new Scene3DViewModel(
+                engine,
+                visualLoader,
+                materialRepo,
+                sourceService,
+                new OrchestraPresetService(),
+                new JsonSceneFileStore(),
+                new BinauralWavExporter(() => new FakeAudioEnginePort()),
+                picker,
+                gltfLoader),
+            engine,
+            new StubSeeder(),
+            new SeedOptions(_tempDir),
+            updateService);
+
+        Assert.Equal("1.1.0", mainVm.AppVersion);
+        Assert.Equal("v1.1.0", mainVm.AppVersionTag);
+        Assert.Equal("Auralizer v1.1.0", mainVm.WindowTitle);
+        Assert.False(mainVm.HasPendingUpdate);
+        Assert.Equal(string.Empty, mainVm.PendingUpdateLabel);
+
+        await mainVm.CheckForUpdatesInBackgroundAsync();
+
+        Assert.True(mainVm.HasPendingUpdate);
+        Assert.Equal("1.2.0", mainVm.PendingUpdateVersion);
+        Assert.Equal("Mettre à jour v1.2.0", mainVm.PendingUpdateLabel);
+
+        mainVm.ApplyPendingUpdateCommand.Execute(null);
+
+        Assert.True(updateService.ApplyCalled);
+        Assert.False(engine.IsAudioStarted);
+    }
+
     public void Dispose()
     {
         Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
@@ -358,5 +416,20 @@ public sealed class MainWindowHeadlessTests : IDisposable
     {
         public Task<SeedSummary> SeedAsync(SeedOptions options, CancellationToken cancellationToken = default)
             => Task.FromResult(new SeedSummary(0, 0, 0, 0));
+    }
+
+    private sealed class FakeAppUpdateService(string? nextVersion) : IAppUpdateService
+    {
+        public bool IsInstalled => true;
+
+        public string? CurrentVersion => "1.1.0";
+
+        public bool ApplyCalled { get; private set; }
+
+        public Task<string?> CheckAndDownloadUpdateAsync(CancellationToken cancellationToken = default)
+            => Task.FromResult(nextVersion);
+
+        public void ApplyPendingUpdateAndRestart()
+            => ApplyCalled = true;
     }
 }

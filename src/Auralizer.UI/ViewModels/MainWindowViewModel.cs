@@ -1,7 +1,9 @@
 using System.Globalization;
+using System.Reflection;
 using Auralizer.Application.Ports;
 using Auralizer.Application.Scenes;
 using Auralizer.Domain.Entities;
+using Auralizer.UI.Services;
 using Avalonia.Styling;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -16,6 +18,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase
     private readonly IAudioEnginePort _audioEngine;
     private readonly IDataSeeder _seeder;
     private readonly SeedOptions _seedOptions;
+    private readonly IAppUpdateService? _updateService;
     private bool _isRestoringSceneContext;
 
     public MainWindowViewModel(
@@ -26,7 +29,8 @@ public sealed partial class MainWindowViewModel : ViewModelBase
         Scene3DViewModel scene3D,
         IAudioEnginePort audioEngine,
         IDataSeeder seeder,
-        SeedOptions seedOptions)
+        SeedOptions seedOptions,
+        IAppUpdateService? updateService = null)
     {
         Users = users ?? throw new ArgumentNullException(nameof(users));
         Rooms = rooms ?? throw new ArgumentNullException(nameof(rooms));
@@ -36,6 +40,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase
         _audioEngine = audioEngine ?? throw new ArgumentNullException(nameof(audioEngine));
         _seeder = seeder ?? throw new ArgumentNullException(nameof(seeder));
         _seedOptions = seedOptions ?? throw new ArgumentNullException(nameof(seedOptions));
+        _updateService = updateService;
 
         Users.ActiveUserChanged += user =>
             ActiveUserSummary = $"HRTF : {user.HrtfDisplayName ?? user.Name}";
@@ -78,7 +83,16 @@ public sealed partial class MainWindowViewModel : ViewModelBase
             _audioEngine.GetEngineName(),
             _audioEngine.GetApiVersion(),
             _audioEngine.GetReverbAbiVersion());
+        AppVersion = ResolveAppVersion(updateService);
     }
+
+    public string AppVersion { get; }
+
+    public string AppVersionTag => $"v{AppVersion}";
+
+    public string WindowTitle => $"Auralizer v{AppVersion}";
+
+    public string AppVersionToolTip => $"Auralizer v{AppVersion} · {EngineSummary}";
 
     public UsersViewModel Users { get; }
 
@@ -141,6 +155,20 @@ public sealed partial class MainWindowViewModel : ViewModelBase
     [ObservableProperty]
     public partial string GlobalStatusMessage { get; private set; } = "Initialisation...";
 
+    [ObservableProperty]
+    public partial string? PendingUpdateVersion { get; private set; }
+
+    public bool HasPendingUpdate => !string.IsNullOrWhiteSpace(PendingUpdateVersion);
+
+    public string PendingUpdateLabel =>
+        HasPendingUpdate ? $"Mettre à jour v{PendingUpdateVersion}" : string.Empty;
+
+    partial void OnPendingUpdateVersionChanged(string? value)
+    {
+        OnPropertyChanged(nameof(HasPendingUpdate));
+        OnPropertyChanged(nameof(PendingUpdateLabel));
+    }
+
     partial void OnSelectedSectionIndexChanged(int value)
     {
         CurrentSectionViewModel = value switch
@@ -199,6 +227,41 @@ public sealed partial class MainWindowViewModel : ViewModelBase
     public void ExitFullScreen() =>
         IsFullScreen = false;
 
+    [RelayCommand]
+    public void ApplyPendingUpdate()
+    {
+        if (!HasPendingUpdate || _updateService is null)
+        {
+            return;
+        }
+
+        try
+        {
+            _audioEngine.StopAudio();
+        }
+        catch (InvalidOperationException)
+        {
+            // Moteur déjà arrêté.
+        }
+
+        _updateService.ApplyPendingUpdateAndRestart();
+    }
+
+    public async Task CheckForUpdatesInBackgroundAsync(CancellationToken cancellationToken = default)
+    {
+        if (_updateService is not { IsInstalled: true })
+        {
+            return;
+        }
+
+        string? downloadedVersion = await _updateService.CheckAndDownloadUpdateAsync(cancellationToken)
+            .ConfigureAwait(true);
+        if (!string.IsNullOrWhiteSpace(downloadedVersion))
+        {
+            PendingUpdateVersion = downloadedVersion;
+        }
+    }
+
     public async Task InitializeAsync()
     {
         GlobalStatusMessage = "Indexation des salles, HRTF et sources anéchoïques...";
@@ -253,6 +316,11 @@ public sealed partial class MainWindowViewModel : ViewModelBase
                 summary.UsersAdded,
                 summary.RoomsAdded,
                 summary.SourcesAdded);
+
+            if (_updateService is { IsInstalled: true })
+            {
+                _ = CheckForUpdatesInBackgroundAsync();
+            }
         }
         catch (Exception ex) when (ex is IOException or InvalidDataException or InvalidOperationException)
         {
@@ -314,5 +382,28 @@ public sealed partial class MainWindowViewModel : ViewModelBase
             AudioSettings.ReverbWetMix = doc.Reverb.WetMix;
             AudioSettings.ApplyReverbSettings();
         }
+    }
+
+    private static string ResolveAppVersion(IAppUpdateService? updateService)
+    {
+        if (!string.IsNullOrWhiteSpace(updateService?.CurrentVersion))
+        {
+            return updateService.CurrentVersion.Trim();
+        }
+
+        Assembly assembly = typeof(MainWindowViewModel).Assembly;
+        string? infoVersion = assembly
+            .GetCustomAttribute<AssemblyInformationalVersionAttribute>()
+            ?.InformationalVersion;
+        if (!string.IsNullOrWhiteSpace(infoVersion))
+        {
+            int plusIndex = infoVersion.IndexOf('+', StringComparison.Ordinal);
+            return plusIndex > 0 ? infoVersion[..plusIndex] : infoVersion;
+        }
+
+        Version? asmVersion = assembly.GetName().Version;
+        return asmVersion is not null
+            ? $"{asmVersion.Major}.{asmVersion.Minor}.{asmVersion.Build}"
+            : "1.1.0";
     }
 }

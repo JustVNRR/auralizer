@@ -1,6 +1,7 @@
 ﻿[CmdletBinding()]
 param(
     [string]$OutputDir = "",
+    [string]$Version = "",
     [switch]$IncludeSeededData,
     [switch]$CreateZip,
     [switch]$SkipNativeBuild
@@ -63,7 +64,20 @@ if (Test-Path $OutputDir) {
 New-Item -ItemType Directory -Force -Path $OutputDir | Out-Null
 
 Write-Host "`n[2/4] Publication autonome .NET 10 (dotnet publish -r win-x64)..."
-& dotnet publish $uiProj -c Release -r win-x64 --self-contained true -p:Platform=x64 -p:PublishSingleFile=false -o $OutputDir
+$publishArgs = @(
+    $uiProj,
+    "-c", "Release",
+    "-r", "win-x64",
+    "--self-contained", "true",
+    "-p:Platform=x64",
+    "-p:PublishSingleFile=false",
+    "-o", $OutputDir
+)
+if (-not [string]::IsNullOrWhiteSpace($Version)) {
+    $publishArgs += "-p:Version=$Version"
+}
+
+& dotnet publish @publishArgs
 if ($LASTEXITCODE -ne 0) {
     throw "Échec dotnet publish (code $LASTEXITCODE)."
 }
@@ -100,6 +114,15 @@ if (Test-Path $catalogSrc) {
     $catalogDstDir = Join-Path $OutputDir "assets\hrtf"
     New-Item -ItemType Directory -Force -Path $catalogDstDir | Out-Null
     Copy-Item -Path $catalogSrc -Destination (Join-Path $catalogDstDir "catalog.json") -Force
+}
+
+$roomsAssetsSrc = Join-Path $repoRoot "assets\rooms"
+if (Test-Path $roomsAssetsSrc) {
+    $roomsAssetsDst = Join-Path $OutputDir "assets\rooms"
+    New-Item -ItemType Directory -Force -Path $roomsAssetsDst | Out-Null
+    Get-ChildItem -Path $roomsAssetsSrc -Filter "*.glb" | ForEach-Object {
+        Copy-Item -Path $_.FullName -Destination (Join-Path $roomsAssetsDst $_.Name) -Force
+    }
 }
 
 if ($IncludeSeededData) {

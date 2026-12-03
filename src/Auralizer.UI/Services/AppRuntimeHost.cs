@@ -68,6 +68,7 @@ public sealed class AppRuntimeHost : IDisposable
         });
 
         services.AddSingleton<IFilePickerService>(_ => new AvaloniaFilePickerService(topLevelProvider));
+        services.AddSingleton<IAppUpdateService, VelopackAppUpdateService>();
 
         services.AddSingleton<UsersViewModel>();
         services.AddSingleton<RoomsViewModel>();
@@ -82,7 +83,8 @@ public sealed class AppRuntimeHost : IDisposable
             sp.GetRequiredService<Scene3DViewModel>(),
             sp.GetRequiredService<IAudioEnginePort>(),
             sp.GetRequiredService<IDataSeeder>(),
-            new SeedOptions(dataRoot, legacyAssets, catalogPath, visualRoomsPath)));
+            new SeedOptions(dataRoot, legacyAssets, catalogPath, visualRoomsPath),
+            sp.GetRequiredService<IAppUpdateService>()));
 
         ServiceProvider provider = services.BuildServiceProvider();
         AuralizerDbContext db = provider.GetRequiredService<AuralizerDbContext>();

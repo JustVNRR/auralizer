@@ -6,6 +6,20 @@ Le format repose sur [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), e
 
 ## [Unreleased]
 
+### Ajouté
+- **Installeur Windows & auto-update Velopack (`1.2.161`)** :
+  - Intégration de `VelopackApp.Build().Run()` dans `Program.cs`, contrat `IAppUpdateService` / `VelopackAppUpdateService` vérifiant et téléchargeant les mises à jour différentielles en arrière-plan depuis les **GitHub Releases**, et bouton `Mettre à jour v...` en pied de fenêtre avec arrêt propre du moteur audio avant redémarrage.
+  - Script [scripts/pack-velopack-win-x64.ps1](scripts/pack-velopack-win-x64.ps1) générant `Auralizer-win-Setup.exe` (`--runtime win-x64`, `--framework vcredist143-x64`), le package portable `.zip`, le `.nupkg` et les deltas, ainsi que le workflow automatique [`.github/workflows/release.yml`](.github/workflows/release.yml) déclenché sur les tags `v*.*.*`.
+- **Affichage de la version dans l'interface (`Directory.Build.props`, `MainWindowViewModel`, `MainWindow.axaml`)** :
+  - Version par défaut `<Version>1.1.0</Version>`, titre dynamique `Auralizer v...` et indicateur discret en bas du rail latéral gauche avec infobulle moteur/ABI.
+
+### Modifié
+- **Packaging & Documentation (`scripts/publish-win-x64.ps1`, `docs/USER_GUIDE.md`, `README.md`, `docs/architecture/rendering-and-mvvm.md`)** :
+  - Copie complète de `assets/rooms/*.glb` et support du paramètre `-Version` dans `publish-win-x64.ps1`, documentation de l'installeur/auto-update Velopack et ajout des liens directs HRTF **SADIE II / SOFA Acoustics** dans le guide utilisateur.
+
+### Tests
+- `Auralizer.Tests` (66/66 sous MTP) : ajout de `CheckForUpdatesExposesPendingUpdateAndStopsAudioOnApply` vérifiant `AppVersion`, `WindowTitle`, l'état de mise à jour prête et l'arrêt audio avant redémarrage.
+
 ## [1.1.0] - 2026-12-03 — Studio 3D immersif, maquettes architecturales GLB, documentation DocFX et CI/Sécurité
 
 ### Ajouté

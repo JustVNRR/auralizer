@@ -8,10 +8,12 @@ Ce guide décrit l'interface du studio, les modes de caméra, les raccourcis cla
 
 ## 1. Prise en main rapide
 
-1. **Lancez l'application** (`Auralizer.UI.exe`) : elle démarre directement dans la **Scène sonore 3D** en vue **1re personne**.
+1. **Installez ou lancez l'application** : téléchargez l'installeur Windows `Auralizer-win-Setup.exe` (ou la version portable `.zip`) depuis les [GitHub Releases](https://github.com/JustVNRR/auralizer/releases), puis ouvrez **Auralizer** (`Auralizer.UI.exe`) : elle démarre directement dans la **Scène sonore 3D** en vue **1re personne**.
 2. **Choisissez votre salle** dans le sélecteur de la barre d'outils supérieure (ex. `Musikverein`, `Pleyel`, `Studio`) ainsi que le périphérique de sortie audio **WASAPI**.
 3. **Chargez un concert ou une source** dans le sélecteur unifié en haut du panneau droit, puis cliquez sur le bouton **Charger** *(un curseur sablier et une barre de progression indiquent le chargement asynchrone)*.
 4. **Déplacez-vous librement** dans la salle au clavier (`Z`/`Q`/`S`/`D` ou flèches) ou à la souris, et utilisez `Espace` pour mettre en pause ou reprendre la lecture.
+
+> **Mises à jour automatiques (Velopack)** : si vous utilisez la version installée via `Auralizer-win-Setup.exe`, l'application vérifie et télécharge silencieusement les nouvelles versions en arrière-plan depuis les GitHub Releases. Lorsqu'une mise à jour est prête, un bouton **`Mettre à jour v...`** apparaît en pied de fenêtre pour redémarrer et l'installer quand vous le souhaitez.
 
 ---
 
@@ -19,11 +21,11 @@ Ce guide décrit l'interface du studio, les modes de caméra, les raccourcis cla
 
 | Zone | Rôle |
 | :--- | :--- |
-| **Rail latéral gauche** | Basculer entre le thème sombre/clair, passer en **plein écran immersif (`F11`)**, et naviguer entre les 4 sections : **Scène sonore**, **Salles**, **Sources** et **Auditeurs**. |
+| **Rail latéral gauche** | Basculer entre le thème sombre/clair, passer en **plein écran immersif (`F11`)**, naviguer entre les 4 sections (**Scène sonore**, **Salles**, **Sources** et **Auditeurs**), et consulter la version active en bas du rail (également affichée dans la barre de titre). |
 | **Barre d'outils supérieure** | Ouvrir / sauvegarder une scène (`Ctrl+O` / `Ctrl+S`), choisir la salle d'écoute, activer/couper la réverbération, sélectionner le plugin/mode (`Hybrid`, `Parametric`, `Convolution`, `FDN Light`), ajuster le niveau *wet*, choisir la sortie WASAPI, activer/couper le moteur audio ou l'**Auto-dégradation DSP**, et piloter la vue (`V`, `R`, `M`). |
 | **Viewport 3D & HUD** | Rendu OpenGL temps réel de la salle et des pupitres orientés vers le public, avatar binaural en vue Orbite, étiquettes 3D et encart HUD translucide en haut à gauche (salle active, position `(X, Y, Z)`, cap `Yaw`, aide rapide). |
 | **Inspecteur droit** | Sélecteur unifié Concert / Source anéchoïque, boutons **Charger** et **Décharger toutes les sources**, liste des pupitres avec contrôles individuels, et éditeur fin `(X, Y, Z)` + **Gain (dB)** du pupitre sélectionné. |
-| **Barre de transport & pied de fenêtre** | Lecture/Pause (`Espace`), Arrêt, Export WAV binaural, curseur *Seek* global, barre de progression du chargement ; en pied de fenêtre, alertes DSP, auditeur actif, salle active, **RT60** estimé à 1 kHz, charge **DSP**, CPU **Réverb** et nombre de **Rayons**. |
+| **Barre de transport & pied de fenêtre** | Lecture/Pause (`Espace`), Arrêt, Export WAV binaural, curseur *Seek* global, barre de progression du chargement ; en pied de fenêtre, alertes DSP, bouton éventuel **`Mettre à jour v...`**, auditeur actif, salle active, **RT60** estimé à 1 kHz, charge **DSP**, CPU **Réverb** et nombre de **Rayons**. |
 
 ---
 

@@ -60,6 +60,8 @@ L'application associe une interface **Avalonia MVVM** et un viewport **OpenGL (S
 
 ## Démarrage rapide
 
+> **Utilisateurs finaux :** pour installer Auralizer directement sans compiler le code source, téléchargez `Auralizer-win-Setup.exe` (avec mises à jour automatiques **Velopack**) ou la version portable `.zip` depuis les **[GitHub Releases](https://github.com/JustVNRR/auralizer/releases)**.
+
 ### Prérequis
 
 * **Windows 10 / 11** (64 bits)
@@ -104,12 +106,17 @@ powershell -ExecutionPolicy Bypass -File scripts\fetch-hrtf-assets.ps1
   * **Aalto University — Anechoic Orchestral Recordings** : <https://research.cs.aalto.fi/acoustics/virtual-acoustics/research/acoustic-measurement-and-analysis/85-anechoic-recordings.html>
   * **PHENICX-Anechoic (Zenodo)** : <https://zenodo.org/records/840025>
 
-### Créer un package Windows autonome
+### Créer un package ou un installeur Windows (Velopack)
 
 ```powershell
-# Génère bin\publish\win-x64\ (ajoutez -IncludeSeededData pour embarquer data/)
+# Package autonome dans bin\publish\win-x64\ (ajoutez -IncludeSeededData pour embarquer data/)
 powershell -ExecutionPolicy Bypass -File scripts\publish-win-x64.ps1 -CreateZip
+
+# Installeur Windows + auto-update Velopack dans bin\releases\win-x64\
+powershell -ExecutionPolicy Bypass -File scripts\pack-velopack-win-x64.ps1
 ```
+
+> Chaque tag `v*.*.*` poussé sur GitHub déclenche automatiquement le workflow [`.github/workflows/release.yml`](.github/workflows/release.yml) qui publie `Auralizer-win-Setup.exe`, la version portable et les paquets différentiels sur **GitHub Releases**.
 
 ---
 
@@ -145,7 +152,8 @@ auralizer/
 ├── bin/                                # Dossier unique des sorties de build (ignoré par Git)
 │   ├── x64/native/<Config>/            # DLLs C++20 (AuralizerEngine.dll, plugins/reverb/*.dll, tests)
 │   ├── x64/<Projet>/<config>/          # Binaires .NET 10 (net10.0, UI, Tests)
-│   └── publish/win-x64/                # Package Windows autonome
+│   ├── publish/win-x64/                # Package Windows autonome
+│   └── releases/win-x64/               # Installeur Velopack, version portable et paquets delta
 ├── src/
 │   ├── Auralizer.Domain/               # Entités, objets-valeurs (RoomStageZone), invariants acoustiques
 │   ├── Auralizer.Application/          # Ports, services (RoomStageResolver, DspLoadGuard, OrchestraPresetService)

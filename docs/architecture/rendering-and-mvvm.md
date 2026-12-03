@@ -18,7 +18,7 @@ flowchart TB
     Scene -.->|Lit réverbération & sortie| Audio
 ```
 
-* <xref:Auralizer.UI.ViewModels.MainWindowViewModel> gère le cycle d'initialisation (`InitializeAsync`), la navigation entre les 4 sections, le thème sombre/clair, le mode plein écran immersif (`IsFullScreen`) et la télémétrie en pied de fenêtre.
+* <xref:Auralizer.UI.ViewModels.MainWindowViewModel> gère le cycle d'initialisation (`InitializeAsync`), la navigation entre les 4 sections, le thème sombre/clair, le mode plein écran immersif (`IsFullScreen`), l'affichage de la version (`AppVersion`) et la télémétrie en pied de fenêtre. Il reçoit également <xref:Auralizer.UI.Services.IAppUpdateService> (<xref:Auralizer.UI.Services.VelopackAppUpdateService>), couplé au hook de démarrage `VelopackApp.Build().Run()` dans `Program.cs`, pour vérifier et télécharger les mises à jour en arrière-plan depuis les GitHub Releases.
 * <xref:Auralizer.UI.ViewModels.Scene3DViewModel> centralise la scène active, le catalogue unifié concert/source, le chargement asynchrone (`LoadSelectedStageCatalogItemAsync`), le mixage par pupitre (<xref:Auralizer.UI.ViewModels.SceneSourceItemViewModel>) et les raccourcis du studio.
 
 ---

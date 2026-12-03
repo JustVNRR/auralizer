@@ -21,6 +21,7 @@
     <PackageReference Include="CommunityToolkit.Mvvm" />
     <PackageReference Include="Microsoft.Extensions.DependencyInjection" />
     <PackageReference Include="Silk.NET.OpenGL" />
+    <PackageReference Include="Velopack" />
   </ItemGroup>
 
   <ItemGroup>
