@@ -236,11 +236,24 @@ public sealed class CameraController
         _ = forward;
     }
 
-    public bool ZoomOrAdjustHeight(float wheelDelta)
+    public bool ZoomOrAdjustHeight(float wheelDelta, bool adjustHeight = false)
     {
         if (MathF.Abs(wheelDelta) < 1e-4f)
         {
             return false;
+        }
+
+        if (adjustHeight)
+        {
+            float newY = Math.Clamp(ListenerPosition.Y + (wheelDelta * 0.2f), -10f, 30f);
+            float deltaY = newY - ListenerPosition.Y;
+            ListenerPosition = new Vector3(ListenerPosition.X, newY, ListenerPosition.Z);
+            if (Mode == CameraMode.Orbit)
+            {
+                OrbitTarget = new Vector3(OrbitTarget.X, OrbitTarget.Y + deltaY, OrbitTarget.Z);
+            }
+
+            return true;
         }
 
         if (Mode == CameraMode.Orbit)
@@ -250,10 +263,8 @@ public sealed class CameraController
         }
         else
         {
-            ListenerPosition = new Vector3(
-                ListenerPosition.X,
-                Math.Clamp(ListenerPosition.Y + (wheelDelta * 0.15f), -10f, 30f),
-                ListenerPosition.Z);
+            (Vector3 forward, _, _) = CoordinateSystemConverter.ComputeBasisFromYawPitch(YawRadians, 0f);
+            ListenerPosition += forward * (wheelDelta * 0.6f);
         }
 
         return true;

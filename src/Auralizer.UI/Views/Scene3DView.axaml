@@ -216,7 +216,7 @@
                 <Run Text="{Binding ListenerYawDeg, StringFormat={}{0:F0}}" />
                 <Run Text="°" />
               </TextBlock>
-              <TextBlock Text="Flèches / ZQSD : déplacer · Maj+↑/↓ : monter/descendre · Ctrl+Flèches ou Clic : tourner la tête · Molette : zoom/hauteur"
+              <TextBlock Text="Flèches / ZQSD : déplacer · Maj+↑/↓ : monter/descendre · Ctrl+Flèches ou Clic : tourner la tête · Molette : avancer/reculer (zoom) · Clic droit+Molette : haut/bas"
                          FontSize="10" Foreground="#94A3B8" />
               <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,2,0,0"
                           IsVisible="{Binding ShowAcousticModel}">

@@ -207,6 +207,19 @@ public sealed class MainWindowHeadlessTests : IDisposable
         Assert.True(sceneVm.Camera.ListenerPosition.Y > initialListenerPos.Y);
         Assert.NotNull(engine.LastListenerTransform);
 
+        Vector3 beforeWheelForward = sceneVm.Camera.ListenerPosition;
+        window.MouseWheel(new Point(400, 300), new Avalonia.Vector(0, 1));
+        Dispatcher.UIThread.RunJobs();
+        Vector3 afterWheelForward = sceneVm.Camera.ListenerPosition;
+        Assert.NotEqual(beforeWheelForward, afterWheelForward);
+        Assert.Equal(beforeWheelForward.Y, afterWheelForward.Y, precision: 4);
+
+        window.MouseDown(new Point(400, 300), MouseButton.Right);
+        window.MouseWheel(new Point(400, 300), new Avalonia.Vector(0, 1));
+        window.MouseUp(new Point(400, 300), MouseButton.Right);
+        Dispatcher.UIThread.RunJobs();
+        Assert.True(sceneVm.Camera.ListenerPosition.Y > afterWheelForward.Y);
+
         sceneVm.SetOrbitMode();
         float initialOrbitYaw = sceneVm.Camera.OrbitYawRadians;
         float initialOrbitDistance = sceneVm.Camera.OrbitDistance;

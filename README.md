@@ -97,7 +97,8 @@ auralizer/
 | Tourner la tête (`1re pers.`) / Orbiter autour de l'auditeur (`Orbite`) | `Ctrl + ←`/`→`/`↑`/`↓` ou **clic gauche/droit** + glisser |
 | Accélérer le déplacement ($\times 2{,}5$) | `Maj` (`Shift`) |
 | Panoramique de la cible (mode `Orbite`) | Maintenir **clic milieu** + déplacer la souris |
-| Zoom `Orbite` / Ajuster la hauteur d'oreille (`1re pers.`) | **Molette souris** |
+| Avancer / Reculer (`1re pers.`) · Zoom (`Orbite`) | **Molette souris** |
+| Monter / Descendre en altitude | Maintenir **clic droit** + **Molette souris** |
 | Sélectionner / déplacer une source au sol ou par axe `(X, Y, Z)` | **Clic gauche** sur la source puis glisser sur le gizmo ou le plan |
 | Retirer la source sélectionnée | `Suppr` (`Delete`) |
 

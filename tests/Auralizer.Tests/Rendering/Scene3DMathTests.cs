@@ -147,6 +147,43 @@ public sealed class Scene3DMathTests
     }
 
     [Fact]
+    public void MouseWheelMovesForwardBackwardAndRightClickWheelAdjustsHeight()
+    {
+        CameraController camera = new()
+        {
+            Mode = CameraMode.FirstPerson,
+            ListenerPosition = new Vector3(1f, 1.7f, 2f),
+            YawRadians = MathF.PI / 2f,
+            PitchRadians = 0.25f,
+        };
+
+        (Vector3 forwardHoriz, _, _) = CoordinateSystemConverter.ComputeBasisFromYawPitch(camera.YawRadians, 0f);
+        Vector3 start = camera.ListenerPosition;
+
+        Assert.True(camera.ZoomOrAdjustHeight(1f));
+        Vector3 afterForward = camera.ListenerPosition;
+        Assert.Equal(start.Y, afterForward.Y, precision: 4);
+        Assert.Equal(start.X + (forwardHoriz.X * 0.6f), afterForward.X, precision: 4);
+        Assert.Equal(start.Z + (forwardHoriz.Z * 0.6f), afterForward.Z, precision: 4);
+
+        Assert.True(camera.ZoomOrAdjustHeight(-1f));
+        Assert.Equal(start.X, camera.ListenerPosition.X, precision: 4);
+        Assert.Equal(start.Z, camera.ListenerPosition.Z, precision: 4);
+
+        Assert.True(camera.ZoomOrAdjustHeight(2f, adjustHeight: true));
+        Assert.Equal(start.X, camera.ListenerPosition.X, precision: 4);
+        Assert.Equal(start.Z, camera.ListenerPosition.Z, precision: 4);
+        Assert.Equal(start.Y + 0.4f, camera.ListenerPosition.Y, precision: 4);
+
+        camera.Mode = CameraMode.Orbit;
+        camera.OrbitTarget = camera.ListenerPosition;
+        float orbitStartY = camera.ListenerPosition.Y;
+        Assert.True(camera.ZoomOrAdjustHeight(1f, adjustHeight: true));
+        Assert.Equal(orbitStartY + 0.2f, camera.ListenerPosition.Y, precision: 4);
+        Assert.Equal(orbitStartY + 0.2f, camera.OrbitTarget.Y, precision: 4);
+    }
+
+    [Fact]
     public void FrameRoomWithStageOrientsListenerInAudienceFacingStage()
     {
         CameraController camera = new() { Mode = CameraMode.FirstPerson };

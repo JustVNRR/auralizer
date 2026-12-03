@@ -46,6 +46,7 @@ public sealed class SceneViewportControl : OpenGlControlBase, ICustomHitTest, ID
     private Vector3 _dragPlaneOffset;
     private GizmoAxis _dragAxis;
     private float _dragStartAxisCoord;
+    private bool _isRightButtonDown;
     private bool _glReady;
 
     public SceneViewportControl()
@@ -113,6 +114,7 @@ public sealed class SceneViewportControl : OpenGlControlBase, ICustomHitTest, ID
     {
         _moveTimer?.Stop();
         _pressedKeys.Clear();
+        _isRightButtonDown = false;
         _dragMode = ActiveDragMode.None;
         base.OnDetachedFromVisualTree(e);
     }
@@ -255,6 +257,7 @@ public sealed class SceneViewportControl : OpenGlControlBase, ICustomHitTest, ID
 
         if (point.Properties.IsRightButtonPressed)
         {
+            _isRightButtonDown = true;
             _dragMode = ActiveDragMode.RotateCamera;
             e.Handled = true;
             return;
@@ -416,6 +419,12 @@ public sealed class SceneViewportControl : OpenGlControlBase, ICustomHitTest, ID
         ArgumentNullException.ThrowIfNull(e);
         base.OnPointerReleased(e);
 
+        if (e.InitialPressMouseButton == MouseButton.Right ||
+            !e.GetCurrentPoint(this).Properties.IsRightButtonPressed)
+        {
+            _isRightButtonDown = false;
+        }
+
         if (_dragMode != ActiveDragMode.None)
         {
             _dragMode = ActiveDragMode.None;
@@ -430,16 +439,28 @@ public sealed class SceneViewportControl : OpenGlControlBase, ICustomHitTest, ID
         }
     }
 
+    protected override void OnPointerCaptureLost(PointerCaptureLostEventArgs e)
+    {
+        base.OnPointerCaptureLost(e);
+        _isRightButtonDown = false;
+        _dragMode = ActiveDragMode.None;
+        _dragAxis = GizmoAxis.None;
+    }
+
     protected override void OnPointerWheelChanged(PointerWheelEventArgs e)
     {
         ArgumentNullException.ThrowIfNull(e);
         base.OnPointerWheelChanged(e);
 
-        if (SceneViewModel is { } vm && vm.Camera.ZoomOrAdjustHeight((float)e.Delta.Y))
+        if (SceneViewModel is { } vm)
         {
-            vm.ApplyListenerTransform(vm.Camera.GetListenerTransform());
-            RequestSafeRender();
-            e.Handled = true;
+            bool adjustHeight = e.GetCurrentPoint(this).Properties.IsRightButtonPressed || _isRightButtonDown;
+            if (vm.Camera.ZoomOrAdjustHeight((float)e.Delta.Y, adjustHeight))
+            {
+                vm.ApplyListenerTransform(vm.Camera.GetListenerTransform());
+                RequestSafeRender();
+                e.Handled = true;
+            }
         }
     }
 
