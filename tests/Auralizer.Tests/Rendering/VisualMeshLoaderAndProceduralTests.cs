@@ -45,7 +45,7 @@ public sealed class VisualMeshLoaderAndProceduralTests : IDisposable
     }
 
     [Fact]
-    public void SharpGltfVisualMeshLoaderParsesRealLegacyRoomWhenPresent()
+    public void SharpGltfVisualMeshLoaderParsesBundledRoom()
     {
         string roomPath = FindBundledMusikvereinGlb();
         SharpGltfVisualMeshLoader loader = new();

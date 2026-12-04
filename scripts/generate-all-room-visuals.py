@@ -1,7 +1,7 @@
 """Generate architectural glTF 2.0 (.glb) visual models for Pleyel, BeauxArts, Elmia, and Amphitheater.
 
 Each visual model uses the exact interior acoustic shell surfaces from the corresponding
-legacy .glb (excluding outer dummy bounding boxes) enriched with sampled seating rows,
+acoustic .glb (excluding outer dummy bounding boxes) enriched with sampled seating rows,
 stage woodwork/aprons/risers, balustrades, acoustic baffles/columns, and architectural lighting.
 """
 
@@ -61,7 +61,7 @@ def quat_to_mat4(q: Sequence[float], t: Sequence[float], s: Sequence[float]) -> 
     ]
 
 
-def load_legacy_glb_surfaces(path: str) -> List[Tuple[str, str, int, List[Tri]]]:
+def load_acoustic_glb_surfaces(path: str) -> List[Tuple[str, str, int, List[Tri]]]:
     with open(path, "rb") as f:
         data = f.read()
     clen, _ = struct.unpack_from("<II", data, 12)
@@ -479,8 +479,8 @@ def populate_seats_z_hall(
     return placed
 
 
-def build_pleyel(legacy_dir: str) -> SceneCollector:
-    surfaces = load_legacy_glb_surfaces(os.path.join(legacy_dir, "Pleyel.glb"))
+def build_pleyel(rooms_dir: str) -> SceneCollector:
+    surfaces = load_acoustic_glb_surfaces(os.path.join(rooms_dir, "Pleyel.glb"))
     sc = SceneCollector()
 
     stage_birch = sc.add_mat("stage_birch", (0.80, 0.64, 0.42, 1.0), 0.0, 0.56)
@@ -560,8 +560,8 @@ def build_pleyel(legacy_dir: str) -> SceneCollector:
     return sc
 
 
-def build_beaux_arts(legacy_dir: str) -> SceneCollector:
-    surfaces = load_legacy_glb_surfaces(os.path.join(legacy_dir, "BeauxArts.glb"))
+def build_beaux_arts(rooms_dir: str) -> SceneCollector:
+    surfaces = load_acoustic_glb_surfaces(os.path.join(rooms_dir, "BeauxArts.glb"))
     sc = SceneCollector()
 
     stage_oak = sc.add_mat("stage_oak", (0.77, 0.58, 0.35, 1.0), 0.0, 0.56)
@@ -649,8 +649,8 @@ def build_beaux_arts(legacy_dir: str) -> SceneCollector:
     return sc
 
 
-def build_elmia(legacy_dir: str) -> SceneCollector:
-    surfaces = load_legacy_glb_surfaces(os.path.join(legacy_dir, "Elmia.glb"))
+def build_elmia(rooms_dir: str) -> SceneCollector:
+    surfaces = load_acoustic_glb_surfaces(os.path.join(rooms_dir, "Elmia.glb"))
     sc = SceneCollector()
 
     stage_maple = sc.add_mat("nordic_maple", (0.83, 0.69, 0.47, 1.0), 0.0, 0.54)
@@ -714,8 +714,8 @@ def build_elmia(legacy_dir: str) -> SceneCollector:
     return sc
 
 
-def build_amphitheater(legacy_dir: str) -> SceneCollector:
-    surfaces = load_legacy_glb_surfaces(os.path.join(legacy_dir, "Amphitheater.glb"))
+def build_amphitheater(rooms_dir: str) -> SceneCollector:
+    surfaces = load_acoustic_glb_surfaces(os.path.join(rooms_dir, "Amphitheater.glb"))
     sc = SceneCollector()
 
     stage_oak = sc.add_mat("stage_oak", (0.74, 0.55, 0.33, 1.0), 0.0, 0.56)
@@ -880,7 +880,7 @@ def write_glb(sc: SceneCollector, scene_name: str, out_path: str) -> Tuple[int, 
 
 
 if __name__ == "__main__":
-    legacy_rooms = os.path.join("auralisateur-legacy", "assets", "soundstage", "rooms")
+    acoustic_rooms = os.path.join("assets", "rooms")
     builders = [
         ("Pleyel", build_pleyel),
         ("BeauxArts", build_beaux_arts),
@@ -889,6 +889,6 @@ if __name__ == "__main__":
     ]
     for name, fn in builders:
         out = os.path.join("assets", "rooms", f"{name}_visual.glb")
-        sc = fn(legacy_rooms)
+        sc = fn(acoustic_rooms)
         subs, tris, nbytes = write_glb(sc, f"{name}_Visual", out)
         print(f"Generated {out}: {subs} submeshes, {tris} triangles, {nbytes / 1024.0:.1f} KiB")

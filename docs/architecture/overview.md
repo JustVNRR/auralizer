@@ -50,7 +50,8 @@ flowchart TB
 | <xref:Auralizer.Application.Ports.IVisualMeshLoader> | <xref:Auralizer.Infrastructure.Assets.SharpGltfVisualMeshLoader> | Chargement des maillages OpenGL `.glb` |
 | <xref:Auralizer.Application.Ports.ISofaValidator> | <xref:Auralizer.Infrastructure.Assets.SofaFileValidator> | Validation HDF5 / SOFA des profils HRTF |
 | <xref:Auralizer.Application.Ports.IWavMetadataReader> | <xref:Auralizer.Infrastructure.Assets.WavMetadataReader> | Lecture des en-têtes RIFF/WAVE |
-| <xref:Auralizer.Application.Ports.IDataSeeder> | <xref:Auralizer.Infrastructure.Seeding.LegacyAndPhenicxSeeder> | Seeding idempotent des 6 salles, HRTF et concerts |
+| <xref:Auralizer.Application.Ports.IConcertArchiveImporter> | <xref:Auralizer.Infrastructure.Seeding.ConcertArchiveImporter> | Extraction et indexation d'archives de concert `.zip` |
+| <xref:Auralizer.Application.Ports.IDataSeeder> | <xref:Auralizer.Infrastructure.Seeding.CatalogSeeder> | Seeding idempotent des 5 salles, HRTF et scan automatique de `data/anechoics/` |
 
 ---
 

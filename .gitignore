@@ -1,5 +1,4 @@
-# Legacy repository, root archives, and fetched third-party binaries
-auralisateur-legacy/
+# Root archives, user local data, and fetched third-party binaries
 /*.zip
 data/
 native/third_party/

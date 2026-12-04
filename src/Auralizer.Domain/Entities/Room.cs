@@ -17,7 +17,7 @@ public sealed class Room
 
     public Room(
         Guid id,
-        int? legacyRoomId,
+        int? catalogRoomId,
         string name,
         string description,
         string visualModelPath,
@@ -36,7 +36,7 @@ public sealed class Room
         ArgumentException.ThrowIfNullOrWhiteSpace(acousticModelPath);
 
         Id = id == Guid.Empty ? Guid.NewGuid() : id;
-        LegacyRoomId = legacyRoomId;
+        CatalogRoomId = catalogRoomId;
         Name = name.Trim();
         Description = description?.Trim() ?? string.Empty;
         VisualModelPath = visualModelPath.Trim();
@@ -53,7 +53,7 @@ public sealed class Room
 
     public Guid Id { get; private set; }
 
-    public int? LegacyRoomId { get; private set; }
+    public int? CatalogRoomId { get; private set; }
 
     public string Name { get; private set; }
 

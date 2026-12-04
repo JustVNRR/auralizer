@@ -1,7 +1,7 @@
 [
   {
     "id": "gardner-diff",
-    "displayName": "Gardner Diffuse-Field (Legacy)",
+    "displayName": "Gardner Diffuse-Field",
     "fileName": "hrtfGardnerDiff.sofa",
     "sourceKind": "Bundled",
     "license": "Bundled",

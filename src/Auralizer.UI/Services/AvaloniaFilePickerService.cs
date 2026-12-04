@@ -17,6 +17,9 @@ public sealed class AvaloniaFilePickerService(Func<TopLevel?> topLevelProvider) 
     public Task<string?> PickWavFileAsync()
         => PickSingleFileAsync("Sélectionner une source anéchoïque (.wav)", "Audio WAV", ["*.wav"]);
 
+    public Task<string?> PickZipFileAsync()
+        => PickSingleFileAsync("Sélectionner une archive de concert (.zip)", "Archive ZIP", ["*.zip"]);
+
     public Task<string?> PickOpenSceneFileAsync()
         => PickSingleFileAsync("Ouvrir une scène Auralizer (.auralscene.json)", "Scène Auralizer", ["*.auralscene.json", "*.json"]);
 

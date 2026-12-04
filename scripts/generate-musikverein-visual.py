@@ -1,6 +1,6 @@
 """Generate a detailed architectural glTF 2.0 (.glb) visual model for Vienna Musikverein (Goldener Saal).
 
-Aligned to the exact coordinates of the legacy acoustic Musikverein.glb:
+Aligned to the exact coordinates of the acoustic Musikverein.glb:
   X in [0.0, 47.5] (organ/backstage at X=0 -> audience & rear balconies toward X=47.5)
   Y in [0.0, 16.25]
   Z in [-17.7, 0.0] (centerline Z = -8.85)

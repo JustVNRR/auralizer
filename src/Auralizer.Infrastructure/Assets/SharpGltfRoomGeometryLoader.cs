@@ -64,7 +64,7 @@ public sealed class SharpGltfRoomGeometryLoader : IRoomGeometryLoader
 
         ModelRoot model = ModelRoot.Load(roomGlbPath);
 
-        int? legacyRoomId = null;
+        int? catalogRoomId = null;
         string roomName = Path.GetFileNameWithoutExtension(roomGlbPath);
         List<AcousticSurfaceData> surfaces = [];
         List<Vector3D> allPoints = [];
@@ -77,9 +77,9 @@ public sealed class SharpGltfRoomGeometryLoader : IRoomGeometryLoader
             JsonObject? extras = node.Extras as JsonObject;
             if (extras is not null)
             {
-                if (legacyRoomId is null && TryGetInt(extras, "room_id") is int rid && rid > 0)
+                if (catalogRoomId is null && TryGetInt(extras, "room_id") is int rid && rid > 0)
                 {
-                    legacyRoomId = rid;
+                    catalogRoomId = rid;
                 }
 
                 if (TryGetString(extras, "room_name") is string rname && !string.IsNullOrWhiteSpace(rname))
@@ -172,7 +172,7 @@ public sealed class SharpGltfRoomGeometryLoader : IRoomGeometryLoader
             : (bounds.BoxVolume > 1e-2f ? bounds.BoxVolume * 0.75f : signedVolume);
 
         return new AcousticRoomGeometry(
-            legacyRoomId,
+            catalogRoomId,
             roomName,
             surfaces,
             bounds,

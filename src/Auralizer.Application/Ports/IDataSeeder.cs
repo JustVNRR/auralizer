@@ -2,9 +2,8 @@ namespace Auralizer.Application.Ports;
 
 public sealed record SeedOptions(
     string DataRootPath,
-    string? LegacyAssetsRootPath = null,
     string? HrtfCatalogManifestPath = null,
-    string? VisualRoomsRootPath = null);
+    string? BundledRoomsRootPath = null);
 
 public sealed record SeedSummary(
     int UsersAdded,
@@ -13,7 +12,7 @@ public sealed record SeedSummary(
     int SourcesAdded);
 
 /// <summary>
-/// Port d'initialisation de la base locale (utilisateurs HRTF, matériaux, salles glTF et catalogue PHENICX).
+/// Port d'initialisation du catalogue local (profils HRTF, matériaux, salles glTF et sources anéchoïques dans data/).
 /// </summary>
 public interface IDataSeeder
 {

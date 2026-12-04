@@ -37,7 +37,7 @@ public sealed class RoomService
 
         Room room = new(
             Guid.NewGuid(),
-            geometry.LegacyRoomId,
+            geometry.CatalogRoomId,
             string.IsNullOrWhiteSpace(name) ? geometry.RoomName : name,
             description,
             visualModelPath,

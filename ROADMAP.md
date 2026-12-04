@@ -5,12 +5,12 @@ Chaque sprint produit un incrément fonctionnel testable, une mise à jour de [C
 
 ---
 
-## 1. Constats issus de l'analyse du legacy et de la machine cible
+## 1. Assets embarqués, sources externes et environnement cible
 
-* **Assets legacy directement exploitables (`auralisateur-legacy/`, exclu du Git via `.gitignore`)** :
-  * **HRTF** : déjà au format standard moderne **SOFA** ([hrtfGardnerDiff.sofa](auralisateur-legacy/assets/hrtf/hrtfGardnerDiff.sofa)).
-  * **Salles (6)** : déjà exportées depuis Blender en **glTF 2.0 (`.glb`)** (`Amphitheater`, `BeauxArts`, `Elmia`, `Musikverein`, `Pleyel`, `Studio`) avec géométrie 3D + `extras` JSON référençant le catalogue [materials.glb](auralisateur-legacy/assets/soundstage/materials.glb) (69 matériaux acoustiques avec absorption et diffusion sur 10 bandes de fréquences).
-  * **Sources anéchoïques** : `PHENICX-Anechoic_1.zip` (4 œuvres symphoniques multi-pistes synchronisées : Mozart 10 pistes, Beethoven 20 pistes, Mahler 30 pistes, Bruckner 39 pistes — 99 pistes au total) + WAV individuels (`violin.wav`, `violoncelle.wav`, `Voice.wav`, `FrenchVoiceDroits.wav`, etc.).
+* **Assets embarqués dans `assets/`** :
+  * **HRTF** : profil par défaut au format **SOFA** ([hrtfGardnerDiff.sofa](assets/hrtf/hrtfGardnerDiff.sofa)).
+  * **Salles (5)** : modélisées sous Blender en **glTF 2.0 (`.glb`)** (`Amphitheater`, `BeauxArts`, `Elmia`, `Musikverein`, `Pleyel` — maquettes acoustiques + visuelles) avec géométrie 3D + `extras` JSON référençant le catalogue [materials.glb](assets/rooms/materials.glb) (69 matériaux acoustiques avec absorption et diffusion sur 10 bandes de fréquences).
+  * **Sources anéchoïques (externes, hors Git)** : `PHENICX-Anechoic_1.zip` (4 œuvres symphoniques multi-pistes synchronisées : Mozart 10 pistes, Beethoven 20 pistes, Mahler 30 pistes, Bruckner 39 pistes — 99 pistes au total) + WAV individuels importables via l'onglet Sources ou `data/anechoics/`.
 * **Matériel & Outillage cible vérifiés** :
   * Windows x64, processeur **Intel Core Ultra X7 358H (Panther Lake)** sans GPU NVIDIA CUDA.
   * **.NET 10 SDK** (`10.0.402`), **Visual Studio 2026 Community** (MSVC `14.51`, CMake, CTest), **Git**, **Python**.
@@ -42,7 +42,7 @@ Chaque sprint produit un incrément fonctionnel testable, une mise à jour de [C
 │  Auralizer.Domain & Auralizer.Application                            │
 │  - Entités : UserProfile (SOFA), Room (GLB+Acoustique),              │
 │              AudioSource (WAV+GLB), AcousticScene                    │
-│  - Adapters : SQLite/EF Core, SharpGLTF, Seeder PHENICX/Legacy       │
+│  - Adapters : SQLite/EF Core, SharpGLTF, Seeder & Importateur ZIP   │
 └───────────────────────────────┬──────────────────────────────────────┘
                                 │ P/Invoke ([LibraryImport], ABI C)
 ┌───────────────────────────────▼──────────────────────────────────────┐
@@ -62,7 +62,7 @@ Chaque sprint produit un incrément fonctionnel testable, une mise à jour de [C
 
 ### Sprint 0 — Socle du projet, Git, CI/CodeQL & Solution Visual Studio unifiée
 **Objectif** : Mettre en place une solution Visual Studio unifiée (`.csproj` + `.vcxproj`), reproductible et sécurisée avant d'écrire la logique métier.
-* Initialiser le dépôt Git (`git init`), configurer `.gitignore` (exclure `auralisateur-legacy/`, builds `bin/`/`obj/`/`artifacts/`, bases SQLite locales, gros caches extraits).
+* Initialiser le dépôt Git (`git init`), configurer `.gitignore` (exclure `data/`, builds `bin/`/`obj/`/`artifacts/`, bases SQLite locales, gros caches extraits).
 * Ajouter `.editorconfig`, `.clang-format`, `Directory.Build.props` et `Directory.Packages.props`.
 * Créer la solution Visual Studio unifiée **`Auralizer.sln`** (`Debug|x64` et `Release|x64`) :
   * Projets C# (.NET 10) : `Auralizer.Domain`, `Auralizer.Application`, `Auralizer.Infrastructure`, `Auralizer.UI` (Avalonia), `Auralizer.Tests` (xUnit).
@@ -86,12 +86,12 @@ Chaque sprint produit un incrément fonctionnel testable, une mise à jour de [C
   * Validateur **SOFA** (vérification format HDF5/NetCDF + dimensions HRTF avant enregistrement utilisateur).
   * **Seeder idempotent au premier lancement** :
     * Utilisateurs par défaut avec `hrtfGardnerDiff.sofa` ainsi que des HRTF libres modernes (Neumann KU100 / KEMAR issues de SADIE II en `.sofa`).
-    * Les 6 salles legacy + catalogue de matériaux.
+    * Les salles du catalogue + catalogue de matériaux.
     * Extraction et indexation de `PHENICX-Anechoic_1.zip` (groupes Mozart, Beethoven, Mahler, Bruckner) + sources solo.
 * **Tests (xUnit)** :
   * Tests unitaires du domaine (conversion 10 bandes → 3 bandes, invariants géométriques, validation).
   * Tests d'intégration du lecteur `.glb` sur les vraies salles et du Seeder sur base SQLite en mémoire/temporaire.
-* **Commit** : `feat(domain): implement hexagonal core, SQLite persistence, GLB/SOFA readers, and legacy seeder`
+* **Commit** : `feat(domain): implement hexagonal core, SQLite persistence, GLB/SOFA readers, and catalog seeder`
 
 ---
 

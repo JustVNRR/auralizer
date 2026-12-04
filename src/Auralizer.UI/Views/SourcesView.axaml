@@ -15,9 +15,17 @@
     <Border Grid.Row="1" Grid.Column="0" CornerRadius="8" Padding="12"
             BorderThickness="1" BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}">
       <Grid RowDefinitions="Auto,Auto,Auto,*,Auto" RowSpacing="8">
-        <Grid ColumnDefinitions="*,Auto">
+        <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="6">
           <TextBlock Text="Sources disponibles" FontWeight="SemiBold" VerticalAlignment="Center" />
-          <Button Grid.Column="1" Content="+ Importer WAV" Command="{Binding StartNewSourceCommand}" />
+          <Button Grid.Column="1"
+                  Content="+ WAV"
+                  Command="{Binding StartNewSourceCommand}"
+                  ToolTip.Tip="Importer un fichier audio anéchoïque individuel (.wav)" />
+          <Button Grid.Column="2"
+                  Content="+ Concert (.zip)"
+                  Command="{Binding ImportConcertZipCommand}"
+                  IsEnabled="{Binding CanImportArchive}"
+                  ToolTip.Tip="Importer une archive de concert multipiste (.zip, ex. PHENICX-Anechoic)" />
         </Grid>
 
         <TextBox Grid.Row="1" Text="{Binding SearchQuery}" PlaceholderText="Rechercher une piste ou un instrument..." />

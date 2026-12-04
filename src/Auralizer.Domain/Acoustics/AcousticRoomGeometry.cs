@@ -18,7 +18,7 @@ public sealed record AcousticSurfaceData(
 /// Représentation géométrique complète d'une salle destinée à la simulation acoustique (ray tracing Embree) et à son bornage volumétrique.
 /// </summary>
 public sealed record AcousticRoomGeometry(
-    int? LegacyRoomId,
+    int? CatalogRoomId,
     string RoomName,
     IReadOnlyList<AcousticSurfaceData> Surfaces,
     BoundingBox3D Bounds,

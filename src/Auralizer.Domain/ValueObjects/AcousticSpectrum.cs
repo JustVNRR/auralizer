@@ -55,7 +55,7 @@ public sealed class AcousticSpectrum : IEquatable<AcousticSpectrum>
 
     public (float Low, float Mid, float High) ToThreeBandAbsorption()
     {
-        // Bandes actives legacy : indices 1..8 (63 Hz à 8 kHz), indices 0 et 9 parfois à 0.
+        // Bandes actives standard : indices 1..8 (63 Hz à 8 kHz), indices 0 et 9 parfois à 0.
         float low = (_bands[1] + _bands[2] + _bands[3] + _bands[4]) / 4f;
         float mid = (_bands[5] + _bands[6] + _bands[7]) / 3f;
         float high = _bands[9] > 0f ? (_bands[8] + _bands[9]) / 2f : _bands[8];

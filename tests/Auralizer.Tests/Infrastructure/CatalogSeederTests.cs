@@ -1,35 +1,40 @@
 using System.IO.Compression;
 using System.Text;
 using Auralizer.Application.Ports;
+using Auralizer.Application.Services;
 using Auralizer.Domain.Entities;
 using Auralizer.Domain.ValueObjects;
 using Auralizer.Infrastructure.Assets;
 using Auralizer.Infrastructure.Persistence;
 using Auralizer.Infrastructure.Seeding;
+using Auralizer.Tests.UI;
+using Auralizer.UI.ViewModels;
 using Microsoft.EntityFrameworkCore;
 using Xunit;
 
 namespace Auralizer.Tests.Infrastructure;
 
-public sealed class LegacyAndPhenicxSeederTests : IDisposable
+public sealed class CatalogSeederTests : IDisposable
 {
     private readonly string _tempDir = Path.Combine(Path.GetTempPath(), $"auralizer_seed_{Guid.NewGuid():N}");
 
-    public LegacyAndPhenicxSeederTests()
+    public CatalogSeederTests()
     {
         Directory.CreateDirectory(_tempDir);
     }
 
     [Fact]
-    public async Task SeederPopulatesEntitiesAndIsIdempotent()
+    public async Task SeederPopulatesBundledAssetsScansAnechoicsAndIsIdempotent()
     {
-        string legacyRoot = Path.Combine(_tempDir, "legacy_assets");
+        string bundledAssetsRoot = Path.Combine(_tempDir, "bundled_assets");
         string dataRoot = Path.Combine(_tempDir, "data");
         Directory.CreateDirectory(dataRoot);
         string dbPath = Path.Combine(dataRoot, "auralizer.db");
-        string manifestPath = Path.Combine(_tempDir, "catalog.json");
+        string manifestPath = Path.Combine(bundledAssetsRoot, "hrtf", "catalog.json");
+        string roomsDir = Path.Combine(bundledAssetsRoot, "rooms");
 
-        PrepareSyntheticLegacyTree(legacyRoot, manifestPath);
+        PrepareSyntheticBundledAssets(bundledAssetsRoot, manifestPath);
+        PrepareSyntheticAnechoicsInData(dataRoot);
 
         DbContextOptions<AuralizerDbContext> options = new DbContextOptionsBuilder<AuralizerDbContext>()
             .UseSqlite($"Data Source={dbPath}")
@@ -38,16 +43,8 @@ public sealed class LegacyAndPhenicxSeederTests : IDisposable
         await using AuralizerDbContext db = new(options);
         await db.Database.EnsureCreatedAsync();
 
-        LegacyAndPhenicxSeeder seeder = new(
-            new SqliteUserProfileRepository(db),
-            new SqliteAcousticMaterialRepository(db),
-            new SqliteRoomRepository(db),
-            new SqliteAudioSourceRepository(db),
-            new SharpGltfRoomGeometryLoader(),
-            new SofaFileValidator(),
-            new WavMetadataReader());
-
-        SeedOptions seedOptions = new(dataRoot, legacyRoot, manifestPath);
+        CatalogSeeder seeder = CreateSeeder(db);
+        SeedOptions seedOptions = new(dataRoot, manifestPath, roomsDir);
 
         SeedSummary firstRun = await seeder.SeedAsync(seedOptions);
         SeedSummary secondRun = await seeder.SeedAsync(seedOptions);
@@ -55,7 +52,7 @@ public sealed class LegacyAndPhenicxSeederTests : IDisposable
         Assert.Equal(1, firstRun.UsersAdded);
         Assert.Equal(1, firstRun.MaterialsAdded);
         Assert.Equal(1, firstRun.RoomsAdded);
-        Assert.Equal(3, firstRun.SourcesAdded);
+        Assert.Equal(4, firstRun.SourcesAdded);
 
         Assert.Equal(0, secondRun.UsersAdded);
         Assert.Equal(0, secondRun.MaterialsAdded);
@@ -64,20 +61,26 @@ public sealed class LegacyAndPhenicxSeederTests : IDisposable
 
         Assert.Single(await db.UserProfiles.ToListAsync());
         Assert.Single(await db.Rooms.ToListAsync());
-        Assert.Equal(3, (await db.AudioSources.ToListAsync()).Count);
+        List<AudioSource> sources = await db.AudioSources.ToListAsync();
+        Assert.Equal(4, sources.Count);
+        Assert.Contains(sources, s => s.Category == "Solo / Reference" && s.Name == "solo_voice");
+        Assert.Contains(sources, s => s.WorkGroup == "Mozart");
+        Assert.Contains(sources, s => s.WorkGroup == "Beethoven");
+        Assert.Contains(sources, s => s.WorkGroup == "Mahler");
     }
 
     [Fact]
     public async Task SeederExcludesStudioAndRemovesPreviouslySeededStudio()
     {
-        string legacyRoot = Path.Combine(_tempDir, "legacy_studio");
+        string bundledAssetsRoot = Path.Combine(_tempDir, "bundled_studio");
         string dataRoot = Path.Combine(_tempDir, "data_studio");
         Directory.CreateDirectory(dataRoot);
         string dbPath = Path.Combine(dataRoot, "auralizer.db");
-        string manifestPath = Path.Combine(_tempDir, "catalog_studio.json");
+        string manifestPath = Path.Combine(bundledAssetsRoot, "hrtf", "catalog.json");
+        string roomsDir = Path.Combine(bundledAssetsRoot, "rooms");
 
-        PrepareSyntheticLegacyTree(legacyRoot, manifestPath);
-        string studioGlb = Path.Combine(legacyRoot, "soundstage", "rooms", "Studio.glb");
+        PrepareSyntheticBundledAssets(bundledAssetsRoot, manifestPath);
+        string studioGlb = Path.Combine(roomsDir, "Studio.glb");
         SharpGltfRoomGeometryLoaderTests.WriteSyntheticBoxRoomGlb(studioGlb, 5f, 3f, 6f);
 
         DbContextOptions<AuralizerDbContext> options = new DbContextOptionsBuilder<AuralizerDbContext>()
@@ -92,7 +95,7 @@ public sealed class LegacyAndPhenicxSeederTests : IDisposable
             Guid.NewGuid(),
             6,
             "Studio",
-            "Legacy seeded studio",
+            "Seeded studio",
             studioGlb,
             studioGlb,
             null,
@@ -103,16 +106,8 @@ public sealed class LegacyAndPhenicxSeederTests : IDisposable
             new BoundingBox3D(new Vector3D(0f, 0f, -6f), new Vector3D(5f, 3f, 0f)),
             isSeeded: true));
 
-        LegacyAndPhenicxSeeder seeder = new(
-            new SqliteUserProfileRepository(db),
-            new SqliteAcousticMaterialRepository(db),
-            roomRepo,
-            new SqliteAudioSourceRepository(db),
-            new SharpGltfRoomGeometryLoader(),
-            new SofaFileValidator(),
-            new WavMetadataReader());
-
-        SeedSummary summary = await seeder.SeedAsync(new SeedOptions(dataRoot, legacyRoot, manifestPath));
+        CatalogSeeder seeder = CreateSeeder(db);
+        SeedSummary summary = await seeder.SeedAsync(new SeedOptions(dataRoot, manifestPath, roomsDir));
 
         Assert.Equal(1, summary.RoomsAdded);
         IReadOnlyList<Room> persistedRooms = await roomRepo.GetAllAsync();
@@ -122,10 +117,10 @@ public sealed class LegacyAndPhenicxSeederTests : IDisposable
     }
 
     [Fact]
-    public async Task SeedAsyncFromBundledAssetsSeedsDefaultHrtfMaterialsAndFiveRooms()
+    public async Task SeedAsyncFromRepoBundledAssetsSeedsDefaultHrtfMaterialsAndFiveRooms()
     {
         string assetsDir = FindRepoAssetsDirectory();
-        string dataRoot = Path.Combine(_tempDir, "bundled_data");
+        string dataRoot = Path.Combine(_tempDir, "repo_bundled_data");
         Directory.CreateDirectory(dataRoot);
         string dbPath = Path.Combine(dataRoot, "auralizer.db");
 
@@ -136,20 +131,11 @@ public sealed class LegacyAndPhenicxSeederTests : IDisposable
         await using AuralizerDbContext db = new(options);
         await db.Database.EnsureCreatedAsync();
 
-        LegacyAndPhenicxSeeder seeder = new(
-            new SqliteUserProfileRepository(db),
-            new SqliteAcousticMaterialRepository(db),
-            new SqliteRoomRepository(db),
-            new SqliteAudioSourceRepository(db),
-            new SharpGltfRoomGeometryLoader(),
-            new SofaFileValidator(),
-            new WavMetadataReader());
-
+        CatalogSeeder seeder = CreateSeeder(db);
         SeedOptions seedOptions = new(
             dataRoot,
-            LegacyAssetsRootPath: null,
             HrtfCatalogManifestPath: Path.Combine(assetsDir, "hrtf", "catalog.json"),
-            VisualRoomsRootPath: Path.Combine(assetsDir, "rooms"));
+            BundledRoomsRootPath: Path.Combine(assetsDir, "rooms"));
 
         SeedSummary firstRun = await seeder.SeedAsync(seedOptions);
         SeedSummary secondRun = await seeder.SeedAsync(seedOptions);
@@ -179,6 +165,70 @@ public sealed class LegacyAndPhenicxSeederTests : IDisposable
         }
     }
 
+    [Fact]
+    public async Task SourcesViewModelImportConcertZipExtractsAndIndexesSafely()
+    {
+        string dataRoot = Path.Combine(_tempDir, "zip_import_data");
+        string anechoicsDir = Path.Combine(dataRoot, "anechoics");
+        Directory.CreateDirectory(dataRoot);
+        string dbPath = Path.Combine(dataRoot, "auralizer.db");
+
+        string zipPath = Path.Combine(_tempDir, "concert.zip");
+        string tempWav1 = Path.Combine(_tempDir, "imp_violin.wav");
+        string tempWav2 = Path.Combine(_tempDir, "imp_horn.wav");
+        WavMetadataReaderTests.WriteSyntheticWav(tempWav1, 48000, 1, 16, 1.0);
+        WavMetadataReaderTests.WriteSyntheticWav(tempWav2, 48000, 1, 16, 1.0);
+
+        using (ZipArchive zip = ZipFile.Open(zipPath, ZipArchiveMode.Create))
+        {
+            zip.CreateEntryFromFile(tempWav1, "bruckner/violin1.wav");
+            zip.CreateEntryFromFile(tempWav2, "bruckner/horn1.wav");
+            zip.CreateEntryFromFile(tempWav1, "../../evil_traversal.wav");
+        }
+
+        DbContextOptions<AuralizerDbContext> options = new DbContextOptionsBuilder<AuralizerDbContext>()
+            .UseSqlite($"Data Source={dbPath}")
+            .Options;
+
+        await using AuralizerDbContext db = new(options);
+        await db.Database.EnsureCreatedAsync();
+
+        SqliteAudioSourceRepository sourceRepo = new(db);
+        WavMetadataReader wavReader = new();
+        ConcertArchiveImporter importer = new(sourceRepo, wavReader);
+        FakeFilePickerService picker = new() { NextZipPath = zipPath };
+        using FakeAudioEnginePort engine = new();
+
+        SourcesViewModel vm = new(
+            new AudioSourceService(sourceRepo, wavReader),
+            engine,
+            picker,
+            importer,
+            anechoicsDir);
+
+        await vm.ImportConcertZipCommand.ExecuteAsync(null);
+
+        Assert.Equal(string.Empty, vm.ErrorMessage);
+        Assert.Contains("2 piste(s)", vm.StatusMessage, StringComparison.Ordinal);
+        Assert.Equal(2, vm.Sources.Count);
+        Assert.False(File.Exists(Path.Combine(_tempDir, "evil_traversal.wav")));
+    }
+
+    private static CatalogSeeder CreateSeeder(AuralizerDbContext db)
+    {
+        SqliteAudioSourceRepository sourceRepo = new(db);
+        WavMetadataReader wavReader = new();
+        return new CatalogSeeder(
+            new SqliteUserProfileRepository(db),
+            new SqliteAcousticMaterialRepository(db),
+            new SqliteRoomRepository(db),
+            sourceRepo,
+            new SharpGltfRoomGeometryLoader(),
+            new SofaFileValidator(),
+            wavReader,
+            new ConcertArchiveImporter(sourceRepo, wavReader));
+    }
+
     private static string FindRepoAssetsDirectory()
     {
         DirectoryInfo? dir = new(AppContext.BaseDirectory);
@@ -197,15 +247,12 @@ public sealed class LegacyAndPhenicxSeederTests : IDisposable
         throw new DirectoryNotFoundException("Répertoire 'assets/' introuvable depuis le dossier de test.");
     }
 
-    private static void PrepareSyntheticLegacyTree(string legacyRoot, string manifestPath)
+    private static void PrepareSyntheticBundledAssets(string bundledRoot, string manifestPath)
     {
-        string hrtfDir = Path.Combine(legacyRoot, "hrtf");
-        string soundstageDir = Path.Combine(legacyRoot, "soundstage");
-        string roomsDir = Path.Combine(soundstageDir, "rooms");
-        string anechoicsDir = Path.Combine(soundstageDir, "anechoics");
+        string hrtfDir = Path.Combine(bundledRoot, "hrtf");
+        string roomsDir = Path.Combine(bundledRoot, "rooms");
         Directory.CreateDirectory(hrtfDir);
         Directory.CreateDirectory(roomsDir);
-        Directory.CreateDirectory(anechoicsDir);
 
         byte[] sofaBytes = new byte[256];
         byte[] magic = [0x89, 0x48, 0x44, 0x46, 0x0D, 0x0A, 0x1A, 0x0A];
@@ -217,20 +264,29 @@ public sealed class LegacyAndPhenicxSeederTests : IDisposable
             [
               {
                 "id": "gardner-diff",
-                "displayName": "Gardner Diffuse-Field (Legacy)",
+                "displayName": "Gardner Diffuse-Field",
                 "fileName": "hrtfGardnerDiff.sofa",
                 "isDefault": true
               }
             ]
             """);
 
-        SharpGltfRoomGeometryLoaderTests.WriteSyntheticMaterialsGlb(Path.Combine(soundstageDir, "materials.glb"));
+        SharpGltfRoomGeometryLoaderTests.WriteSyntheticMaterialsGlb(Path.Combine(roomsDir, "materials.glb"));
         SharpGltfRoomGeometryLoaderTests.WriteSyntheticBoxRoomGlb(Path.Combine(roomsDir, "Hall.glb"), 4f, 3f, 5f);
+    }
+
+    private void PrepareSyntheticAnechoicsInData(string dataRoot)
+    {
+        string anechoicsDir = Path.Combine(dataRoot, "anechoics");
+        string folderConcertDir = Path.Combine(anechoicsDir, "mahler");
+        Directory.CreateDirectory(anechoicsDir);
+        Directory.CreateDirectory(folderConcertDir);
 
         WavMetadataReaderTests.WriteSyntheticWav(Path.Combine(anechoicsDir, "solo_voice.wav"), 48000, 1, 16, 1.0);
+        WavMetadataReaderTests.WriteSyntheticWav(Path.Combine(folderConcertDir, "cello1.wav"), 48000, 1, 16, 1.0);
 
-        string tempWav1 = Path.Combine(legacyRoot, "violin1.wav");
-        string tempWav2 = Path.Combine(legacyRoot, "trumpet1.wav");
+        string tempWav1 = Path.Combine(_tempDir, "violin1.wav");
+        string tempWav2 = Path.Combine(_tempDir, "trumpet1.wav");
         WavMetadataReaderTests.WriteSyntheticWav(tempWav1, 44100, 1, 16, 1.0);
         WavMetadataReaderTests.WriteSyntheticWav(tempWav2, 44100, 1, 16, 1.0);
 

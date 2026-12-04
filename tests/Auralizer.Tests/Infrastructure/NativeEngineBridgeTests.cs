@@ -179,7 +179,7 @@ public sealed class NativeEngineBridgeTests
     }
 
     [Fact]
-    public void RealLegacyMusikvereinAndSofaLoadIntoSteamAudioEmbreeWhenPresent()
+    public void RealMusikvereinAndSofaLoadIntoSteamAudioEmbree()
     {
         string assetsDir = FindRepoAssetsDir();
         string sofaPath = Path.Combine(assetsDir, "hrtf", "hrtfGardnerDiff.sofa");

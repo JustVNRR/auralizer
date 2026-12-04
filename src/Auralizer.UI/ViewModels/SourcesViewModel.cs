@@ -20,16 +20,24 @@ public sealed partial class SourcesViewModel : ViewModelBase
     private readonly AudioSourceService _sourceService;
     private readonly IAudioEnginePort _audioEngine;
     private readonly IFilePickerService _filePicker;
+    private readonly IConcertArchiveImporter? _archiveImporter;
+    private readonly string _anechoicsRootPath;
     private List<AudioSource> _allSources = [];
 
     public SourcesViewModel(
         AudioSourceService sourceService,
         IAudioEnginePort audioEngine,
-        IFilePickerService filePicker)
+        IFilePickerService filePicker,
+        IConcertArchiveImporter? archiveImporter = null,
+        string? anechoicsRootPath = null)
     {
         _sourceService = sourceService ?? throw new ArgumentNullException(nameof(sourceService));
         _audioEngine = audioEngine ?? throw new ArgumentNullException(nameof(audioEngine));
         _filePicker = filePicker ?? throw new ArgumentNullException(nameof(filePicker));
+        _archiveImporter = archiveImporter;
+        _anechoicsRootPath = !string.IsNullOrWhiteSpace(anechoicsRootPath)
+            ? anechoicsRootPath
+            : Path.Combine(AppContext.BaseDirectory, "data", "anechoics");
     }
 
     public ObservableCollection<AudioSource> Sources { get; } = [];
@@ -73,6 +81,14 @@ public sealed partial class SourcesViewModel : ViewModelBase
 
     [ObservableProperty]
     public partial bool IsPreviewing { get; private set; }
+
+    [ObservableProperty]
+    public partial bool IsImportingArchive { get; private set; }
+
+    public bool CanImportArchive => !IsImportingArchive;
+
+    partial void OnIsImportingArchiveChanged(bool value) =>
+        OnPropertyChanged(nameof(CanImportArchive));
 
     public Func<Transform3D>? ListenerTransformProvider { get; set; }
 
@@ -169,6 +185,43 @@ public sealed partial class SourcesViewModel : ViewModelBase
             {
                 EditorName = Path.GetFileNameWithoutExtension(path);
             }
+        }
+    }
+
+    [RelayCommand]
+    public async Task ImportConcertZipAsync()
+    {
+        ClearMessages();
+        if (_archiveImporter is null)
+        {
+            ErrorMessage = "Importateur d'archives de concert indisponible.";
+            return;
+        }
+
+        string? zipPath = await _filePicker.PickZipFileAsync().ConfigureAwait(true);
+        if (string.IsNullOrWhiteSpace(zipPath))
+        {
+            return;
+        }
+
+        IsImportingArchive = true;
+        StatusMessage = $"Extraction et indexation de '{Path.GetFileName(zipPath)}'...";
+        try
+        {
+            int added = await Task.Run(() => _archiveImporter.ImportZipAsync(zipPath, _anechoicsRootPath))
+                .ConfigureAwait(true);
+            await LoadAsync().ConfigureAwait(true);
+            StatusMessage = added > 0
+                ? $"{added} piste(s) anéchoïque(s) importée(s) depuis '{Path.GetFileName(zipPath)}'."
+                : $"Aucune nouvelle piste ajoutée depuis '{Path.GetFileName(zipPath)}' (déjà indexées ou archive sans .wav).";
+        }
+        catch (Exception ex) when (ex is ArgumentException or FileNotFoundException or InvalidDataException or InvalidOperationException or IOException)
+        {
+            ErrorMessage = $"Échec import archive : {ex.Message}";
+        }
+        finally
+        {
+            IsImportingArchive = false;
         }
     }
 

@@ -43,7 +43,7 @@ public sealed class SharpGltfRoomGeometryLoaderTests : IDisposable
         SharpGltfRoomGeometryLoader loader = new();
         AcousticRoomGeometry geometry = loader.LoadRoomGeometry(roomPath);
 
-        Assert.Equal(99, geometry.LegacyRoomId);
+        Assert.Equal(99, geometry.CatalogRoomId);
         Assert.Equal("SyntheticHall", geometry.RoomName);
         Assert.Single(geometry.Surfaces);
         Assert.Equal(12, geometry.TotalTriangleCount);

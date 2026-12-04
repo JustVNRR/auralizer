@@ -52,7 +52,7 @@ L'application associe une interface **Avalonia MVVM** et un viewport **OpenGL (S
 * Modèles 3D d'instruments orientés vers le public, étiquettes individuelles par source, avatar binaural et manipulation directe via gizmo `(X, Y, Z)`.
 
 ### Concerts, scènes & export
-* **Catalogue unifié** regroupant les concerts multipistes **PHENICX** (`Mozart` 10 pistes, `Beethoven` 20, `Mahler` 30, `Bruckner` 39) et les sources anéchoïques individuelles *(fichiers `.wav` non inclus dans Git ; voir [Ressources audio externes](#ressources-audio-externes-hrtf-sadie-ii--enregistrements-anéchoïques) ou le [Guide utilisateur](docs/USER_GUIDE.md#télécharger-des-fichiers-anéchoïques-libres))*.
+* **Catalogue unifié** regroupant les concerts multipistes **PHENICX** (`Mozart` 10 pistes, `Beethoven` 20, `Mahler` 30, `Bruckner` 39) et les sources anéchoïques individuelles *(fichiers `.wav` non inclus dans Git ; voir [Ressources audio externes](#ressources-audio-externes-hrtf-sadie-ii--enregistrements-anéchoïques) ou le [Guide utilisateur](docs/USER_GUIDE.md#télécharger-et-importer-des-fichiers-anéchoïques-libres))*.
 * Déploiement automatique sur la scène détectée, chargement asynchrone (curseur sablier + barre de progression) et mixage temps réel (`▶/⏸`, Muet, Solo, Boucle, Gain dB).
 * Sauvegarde/chargement complet de scènes (`.auralscene.json`) et **export WAV binaural *offline*** (48 kHz / 16 bits) sans interrompre l'écoute active.
 

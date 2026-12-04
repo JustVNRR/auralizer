@@ -143,12 +143,12 @@ void compute_lr_rms(const std::vector<float>& stereo, double& out_left_rms, doub
     out_right_rms = std::sqrt(sumR / static_cast<double>(frames));
 }
 
-std::filesystem::path find_legacy_sofa()
+std::filesystem::path find_bundled_sofa()
 {
     auto dir = get_current_module_dir();
     while (!dir.empty())
     {
-        auto candidate = dir / L"auralisateur-legacy" / L"assets" / L"hrtf" / L"hrtfGardnerDiff.sofa";
+        auto candidate = dir / L"assets" / L"hrtf" / L"hrtfGardnerDiff.sofa";
         if (std::filesystem::exists(candidate))
         {
             return candidate;
@@ -499,7 +499,7 @@ public:
         std::vector<float> buf(1024u * 2u, 0.0f);
         Assert::AreEqual(0, auralizer_engine_render_offline(engine.handle, buf.data(), 1024u));
 
-        const auto sofa = find_legacy_sofa();
+        const auto sofa = find_bundled_sofa();
         if (!sofa.empty())
         {
             const auto u8 = sofa.u8string();

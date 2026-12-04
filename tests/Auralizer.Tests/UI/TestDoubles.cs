@@ -190,6 +190,8 @@ internal sealed class FakeFilePickerService : IFilePickerService
 
     public string? NextWavPath { get; set; }
 
+    public string? NextZipPath { get; set; }
+
     public string? NextOpenScenePath { get; set; }
 
     public string? NextSaveScenePath { get; set; }
@@ -201,6 +203,8 @@ internal sealed class FakeFilePickerService : IFilePickerService
     public Task<string?> PickGlbFileAsync() => Task.FromResult(NextGlbPath);
 
     public Task<string?> PickWavFileAsync() => Task.FromResult(NextWavPath);
+
+    public Task<string?> PickZipFileAsync() => Task.FromResult(NextZipPath);
 
     public Task<string?> PickOpenSceneFileAsync() => Task.FromResult(NextOpenScenePath);
 

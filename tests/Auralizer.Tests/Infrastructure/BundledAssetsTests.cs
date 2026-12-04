@@ -1,14 +1,12 @@
-using System.IO.Compression;
 using Auralizer.Application.Ports;
 using Auralizer.Domain.Acoustics;
 using Auralizer.Domain.Entities;
-using Auralizer.Domain.ValueObjects;
 using Auralizer.Infrastructure.Assets;
 using Xunit;
 
 namespace Auralizer.Tests.Infrastructure;
 
-public sealed class RealLegacyAssetsTests
+public sealed class BundledAssetsTests
 {
     private static string FindRepoAssetsDirectory()
     {
@@ -28,25 +26,8 @@ public sealed class RealLegacyAssetsTests
         throw new DirectoryNotFoundException("Répertoire 'assets/' introuvable depuis le dossier de test.");
     }
 
-    private static string? FindLegacyAssetsDirectory()
-    {
-        DirectoryInfo? dir = new(AppContext.BaseDirectory);
-        while (dir is not null)
-        {
-            string candidate = Path.Combine(dir.FullName, "auralisateur-legacy", "assets");
-            if (Directory.Exists(candidate))
-            {
-                return candidate;
-            }
-
-            dir = dir.Parent;
-        }
-
-        return null;
-    }
-
     [Fact]
-    public void RealLegacyRoomsMaterialsHrtfAndPhenicxArchiveParseCleanlyWhenPresent()
+    public void BundledRoomsMaterialsAndDefaultHrtfParseCleanly()
     {
         string assetsDir = FindRepoAssetsDirectory();
 
@@ -79,33 +60,5 @@ public sealed class RealLegacyAssetsTests
             string visualFileName = $"{Path.GetFileNameWithoutExtension(fileName)}_visual.glb";
             Assert.True(File.Exists(Path.Combine(roomsDir, visualFileName)), $"Maquette visuelle manquante : {visualFileName}");
         }
-
-        string? legacyAssets = FindLegacyAssetsDirectory();
-        if (legacyAssets is null)
-        {
-            return;
-        }
-
-        string phenicxZip = Path.Combine(legacyAssets, "soundstage", "anechoics", "PHENICX-Anechoic_1.zip");
-        if (!File.Exists(phenicxZip))
-        {
-            return;
-        }
-
-        using ZipArchive archive = ZipFile.OpenRead(phenicxZip);
-        List<ZipArchiveEntry> wavEntries = archive.Entries
-            .Where(e => e.FullName.EndsWith(".wav", StringComparison.OrdinalIgnoreCase))
-            .ToList();
-
-        Assert.Equal(99, wavEntries.Count);
-
-        using Stream firstWavStream = wavEntries[0].Open();
-        using MemoryStream copy = new();
-        firstWavStream.CopyTo(copy);
-        copy.Position = 0;
-        AudioFormatInfo wavFormat = WavMetadataReader.ReadMetadataFromStream(copy);
-        Assert.Equal(44100, wavFormat.SampleRate);
-        Assert.Equal(1, wavFormat.Channels);
-        Assert.True(wavFormat.DurationSeconds > 10.0);
     }
 }

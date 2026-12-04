@@ -6,12 +6,22 @@ Le format repose sur [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), e
 
 ## [Unreleased]
 
+## [1.2.2] - 2026-12-04 — Import de concerts (.zip), scan automatique de data/anechoics/ et nettoyage
+
+### Ajouté
+- **Import d'archives de concert (`.zip`) & scan automatique de `data/anechoics/` (`IConcertArchiveImporter`, `ConcertArchiveImporter`, `CatalogSeeder`, `SourcesView`)** :
+  - Ajout du bouton **`+ Concert (.zip)`** dans l'onglet **Sources** permettant d'importer directement une archive multipiste (ex. **PHENICX-Anechoic** ou tout `.zip` contenant des pistes `.wav`) avec protection anti Zip-Slip.
+  - Scan automatique de `data/anechoics/` au démarrage (`*.zip`, `*.wav` solo et sous-dossiers d'œuvres) par `CatalogSeeder`.
+
+### Modifié
+- **Nettoyage & renommage (`CatalogSeeder`, `CatalogRoomId`)** : suppression complète des références de reprise initiales et renommage du seeder et de l'identifiant de salle du catalogue (`CatalogSeeder`, `CatalogRoomId`, avec migration automatique transparente de la colonne SQLite dans `AppRuntimeHost`).
+
 ## [1.2.1] - 2026-12-04 — Assets acoustiques, matériaux et HRTF par défaut embarqués
 
 ### Corrigé
-- **Assets embarqués & seeding autonome (`assets/rooms/`, `assets/hrtf/`, `LegacyAndPhenicxSeeder`, `Auralizer.UI.csproj`, `publish-win-x64.ps1`)** :
+- **Assets embarqués & seeding autonome (`assets/rooms/`, `assets/hrtf/`, `CatalogSeeder`, `Auralizer.UI.csproj`, `publish-win-x64.ps1`)** :
   - Embarquement des 5 maquettes acoustiques (`Amphitheater.glb`, `BeauxArts.glb`, `Elmia.glb`, `Musikverein.glb`, `Pleyel.glb`), du catalogue des 69 matériaux (`materials.glb`) et du profil HRTF par défaut (`hrtfGardnerDiff.sofa`) directement dans `assets/` et dans le package Windows / Velopack.
-  - Adaptation de `LegacyAndPhenicxSeeder` pour seeder ces salles, matériaux et HRTF sans dépendre de `auralisateur-legacy/`, et validation de leur présence dans `scripts/publish-win-x64.ps1`.
+  - Adaptation du seeder pour initialiser ces salles, matériaux et HRTF directement depuis `assets/`, et validation de leur présence dans `scripts/publish-win-x64.ps1`.
   - Mise à jour de la documentation (`docs/USER_GUIDE.md`, `README.md`) et des tests (`67/67` sous MTP dont `SeedAsyncFromBundledAssetsSeedsDefaultHrtfMaterialsAndFiveRooms`).
 
 ## [1.2.0] - 2026-12-03 — Installeur Windows Velopack, auto-update et affichage de version
@@ -72,7 +82,7 @@ Le format repose sur [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), e
 - **Optimisations temps réel C++20 (`reverb_steamaudio.dll`)** :
   - Lecture lock-free via atomiques de la transformation auditeur sur le thread audio (`steamaudio_process_block`), dimensionnement des threads Embree adapté aux architectures hybrides P/E (`hardware_concurrency / 4`, borné `[2, 4]`), cadencement minimum `45 ms` entre passes interactives, et budget adaptatif des rayons (`2048` → `512`) signalé via `degraded_mode`.
 - **Sécurité & Durcissement CodeQL** :
-  - Protection stricte contre la traversée de chemin (`cs/zipslip`) lors de l'extraction de `PHENICX-Anechoic_1.zip` dans `LegacyAndPhenicxSeeder`.
+  - Protection stricte contre la traversée de chemin (`cs/zipslip`) lors de l'extraction de `PHENICX-Anechoic_1.zip` dans le seeder.
 - **Packaging Windows autonome & Documentation complète** :
   - Script [scripts/publish-win-x64.ps1](scripts/publish-win-x64.ps1) produisant un package autonome (`Auralizer.UI.exe`, `AuralizerEngine.dll`, `phonon.dll`, `plugins/reverb/*.dll`, `assets/hrtf/catalog.json`, et option `-IncludeSeededData` / `-CreateZip`).
   - Guide développeur externe [docs/REVERB_PLUGIN_SDK.md](docs/REVERB_PLUGIN_SDK.md) pour compiler et charger à chaud un plugin ABI C externe sans recompiler l'application, et mise à jour complète de [README.md](README.md).
@@ -123,7 +133,7 @@ Le format repose sur [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), e
 
 ### Ajouté
 - **Shell Avalonia 12 + MVVM (`CommunityToolkit.Mvvm`) et DI (`AppRuntimeHost`)** :
-  - Conteneur `Microsoft.Extensions.DependencyInjection` initialisant SQLite, le seeder legacy/PHENICX, les services applicatifs et `NativeEngineBridge`, avec copie de `assets/hrtf/catalog.json` vers le répertoire d'exécution.
+  - Conteneur `Microsoft.Extensions.DependencyInjection` initialisant SQLite, le seeder du catalogue initial, les services applicatifs et `NativeEngineBridge`, avec copie de `assets/hrtf/catalog.json` vers le répertoire d'exécution.
   - Navigation latérale entre 4 vues métier (`Utilisateurs`, `Salles`, `Sources`, `Audio / Réverbération`), barre de transport globale en mode **Concert** et barre d'état temps réel.
   - Abstraction `IFilePickerService` / `AvaloniaFilePickerService` (sélection `.sofa`, `.glb`, `.wav`, `.obj`) et convertisseur `HexToBrushConverter`.
 - **Écrans CRUD complets** :
@@ -186,11 +196,11 @@ Le format repose sur [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), e
   - Persistance **SQLite / EF Core 10** (`AuralizerDbContext` et 4 dépôts SQLite).
   - Lecteur **SharpGLTF** (`SharpGltfRoomGeometryLoader`) extrayant les matériaux (`materials.glb`), les surfaces, les géométries 3D et les métriques (aires, volume, boîte englobante) des salles `.glb`.
   - Validateur **SOFA** (`SofaFileValidator`, HDF5/NetCDF + conventions SOFA) et parseur binaire RIFF/WAVE (`WavMetadataReader`).
-  - **Seeder idempotent** (`LegacyAndPhenicxSeeder`) prenant en charge les assets legacy (`hrtfGardnerDiff.sofa`, 6 salles `.glb`, 69 matériaux), l'extraction/indexation des 99 pistes de `PHENICX-Anechoic_1.zip` (Mozart, Beethoven, Mahler, Bruckner) et les sources solo.
+  - **Seeder idempotent** prenant en charge le catalogue initial (`hrtfGardnerDiff.sofa`, salles `.glb`, 69 matériaux), l'extraction/indexation des 99 pistes de `PHENICX-Anechoic_1.zip` (Mozart, Beethoven, Mahler, Bruckner) et les sources solo.
 - **Catalogue HRTF modernes** : manifeste [assets/hrtf/catalog.json](assets/hrtf/catalog.json) et script [scripts/fetch-hrtf-assets.ps1](scripts/fetch-hrtf-assets.ps1) pour télécharger les jeux **SADIE II** (`KEMAR D1` et `Neumann KU100 D2`).
 
 ### Tests
-- Extension de `Auralizer.Tests` à 22 tests unitaires et d'intégration xUnit (Domaine, Services, EF Core SQLite, lecteurs GLB/SOFA/WAV, Seeder idempotent et validation réelle sur `auralisateur-legacy/assets/`).
+- Extension de `Auralizer.Tests` à 22 tests unitaires et d'intégration xUnit (Domaine, Services, EF Core SQLite, lecteurs GLB/SOFA/WAV, Seeder idempotent et validation sur les assets réels).
 
 ## [0.1.0] - 2026-12-01 — Sprint 0 : Socle Visual Studio, ABI native, tests et CI/CodeQL
 
@@ -203,14 +213,15 @@ Le format repose sur [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), e
 - Feuille de route complète ([ROADMAP.md](ROADMAP.md)) et documentation initiale ([README.md](README.md)).
 
 ### Infrastructure / CI
-- Configuration du dépôt : `.gitignore` (exclusion de `auralisateur-legacy/`, archives et artefacts de build), `.editorconfig`, `.clang-format`, `Directory.Build.props`, `Directory.Packages.props`.
+- Configuration du dépôt : `.gitignore` (exclusion de `data/`, archives et artefacts de build), `.editorconfig`, `.clang-format`, `Directory.Build.props`, `Directory.Packages.props`.
 - Workflows GitHub Actions : build + tests C#/C++ (`ci.yml`) et analyse statique CodeQL C# + C++ (`codeql.yml`).
 
 ### Tests
 - Suite C++ (`Auralizer.Native.Tests`) vérifiant les versions ABI du moteur et le chargement dynamique (`LoadLibraryW`) de `reverb_fdn_light.dll`.
 - Suite C# xUnit (`Auralizer.Tests`) vérifiant `Vector3D` et l'interop P/Invoke avec `AuralizerEngine.dll`.
 
-[Unreleased]: https://github.com/JustVNRR/auralizer/compare/v1.2.1...HEAD
+[Unreleased]: https://github.com/JustVNRR/auralizer/compare/v1.2.2...HEAD
+[1.2.2]: https://github.com/JustVNRR/auralizer/compare/v1.2.1...v1.2.2
 [1.2.1]: https://github.com/JustVNRR/auralizer/compare/v1.2.0...v1.2.1
 [1.2.0]: https://github.com/JustVNRR/auralizer/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/JustVNRR/auralizer/compare/v1.0.0...v1.1.0

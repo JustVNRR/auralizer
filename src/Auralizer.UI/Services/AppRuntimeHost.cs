@@ -1,3 +1,4 @@
+using System.Data.Common;
 using Auralizer.Application.Ports;
 using Auralizer.Application.Services;
 using Auralizer.Infrastructure.Assets;
@@ -33,9 +34,10 @@ public sealed class AppRuntimeHost : IDisposable
 
     public static AppRuntimeHost CreateDefault(Func<TopLevel?> topLevelProvider)
     {
-        (string dataRoot, string? legacyAssets, string? catalogPath, string? visualRoomsPath) = ResolvePaths();
+        (string dataRoot, string? catalogPath, string? bundledRoomsPath) = ResolvePaths();
         Directory.CreateDirectory(dataRoot);
         string dbPath = Path.Combine(dataRoot, "auralizer.db");
+        string anechoicsRoot = Path.Combine(dataRoot, "anechoics");
 
         ServiceCollection services = new();
 
@@ -51,7 +53,8 @@ public sealed class AppRuntimeHost : IDisposable
         services.AddSingleton<IVisualMeshLoader, SharpGltfVisualMeshLoader>();
         services.AddSingleton<ISofaValidator, SofaFileValidator>();
         services.AddSingleton<IWavMetadataReader, WavMetadataReader>();
-        services.AddSingleton<IDataSeeder, LegacyAndPhenicxSeeder>();
+        services.AddSingleton<IConcertArchiveImporter, ConcertArchiveImporter>();
+        services.AddSingleton<IDataSeeder, CatalogSeeder>();
         services.AddSingleton<ISceneFileStore, JsonSceneFileStore>();
 
         services.AddSingleton<UserProfileService>();
@@ -72,7 +75,12 @@ public sealed class AppRuntimeHost : IDisposable
 
         services.AddSingleton<UsersViewModel>();
         services.AddSingleton<RoomsViewModel>();
-        services.AddSingleton<SourcesViewModel>();
+        services.AddSingleton(sp => new SourcesViewModel(
+            sp.GetRequiredService<AudioSourceService>(),
+            sp.GetRequiredService<IAudioEnginePort>(),
+            sp.GetRequiredService<IFilePickerService>(),
+            sp.GetRequiredService<IConcertArchiveImporter>(),
+            anechoicsRoot));
         services.AddSingleton<AudioSettingsViewModel>();
         services.AddSingleton<Scene3DViewModel>();
         services.AddSingleton(sp => new MainWindowViewModel(
@@ -83,34 +91,75 @@ public sealed class AppRuntimeHost : IDisposable
             sp.GetRequiredService<Scene3DViewModel>(),
             sp.GetRequiredService<IAudioEnginePort>(),
             sp.GetRequiredService<IDataSeeder>(),
-            new SeedOptions(dataRoot, legacyAssets, catalogPath, visualRoomsPath),
+            new SeedOptions(dataRoot, catalogPath, bundledRoomsPath),
             sp.GetRequiredService<IAppUpdateService>()));
 
         ServiceProvider provider = services.BuildServiceProvider();
         AuralizerDbContext db = provider.GetRequiredService<AuralizerDbContext>();
         db.Database.EnsureCreated();
+        EnsureRoomCatalogIdColumn(db);
 
-        return new AppRuntimeHost(provider, new SeedOptions(dataRoot, legacyAssets, catalogPath, visualRoomsPath));
+        return new AppRuntimeHost(provider, new SeedOptions(dataRoot, catalogPath, bundledRoomsPath));
     }
 
-    private static (string DataRoot, string? LegacyAssets, string? CatalogPath, string? VisualRoomsPath) ResolvePaths()
+    private static void EnsureRoomCatalogIdColumn(AuralizerDbContext db)
+    {
+        DbConnection connection = db.Database.GetDbConnection();
+        bool wasClosed = connection.State != System.Data.ConnectionState.Open;
+        if (wasClosed)
+        {
+            connection.Open();
+        }
+
+        try
+        {
+            List<string> columns = [];
+            using (DbCommand pragma = connection.CreateCommand())
+            {
+                pragma.CommandText = "PRAGMA table_info('rooms');";
+                using DbDataReader reader = pragma.ExecuteReader();
+                while (reader.Read())
+                {
+                    if (!reader.IsDBNull(1))
+                    {
+                        columns.Add(reader.GetString(1));
+                    }
+                }
+            }
+
+            if (columns.Count == 0 || columns.Contains("CatalogRoomId", StringComparer.OrdinalIgnoreCase))
+            {
+                return;
+            }
+
+            string? priorRoomIdColumn = columns.FirstOrDefault(c =>
+                c.EndsWith("RoomId", StringComparison.OrdinalIgnoreCase) &&
+                !string.Equals(c, "CatalogRoomId", StringComparison.OrdinalIgnoreCase));
+
+            using DbCommand alter = connection.CreateCommand();
+            alter.CommandText = priorRoomIdColumn is not null
+                ? $"ALTER TABLE rooms RENAME COLUMN \"{priorRoomIdColumn}\" TO \"CatalogRoomId\";"
+                : "ALTER TABLE rooms ADD COLUMN \"CatalogRoomId\" INTEGER NULL;";
+            alter.ExecuteNonQuery();
+        }
+        finally
+        {
+            if (wasClosed)
+            {
+                connection.Close();
+            }
+        }
+    }
+
+    private static (string DataRoot, string? CatalogPath, string? BundledRoomsPath) ResolvePaths()
     {
         string? repoRoot = null;
-        string? legacyAssets = null;
         DirectoryInfo? dir = new(AppContext.BaseDirectory);
         while (dir is not null)
         {
-            string slnCandidate = Path.Combine(dir.FullName, "Auralizer.sln");
-            string legacyCandidate = Path.Combine(dir.FullName, "auralisateur-legacy", "assets");
-            if (repoRoot is null && File.Exists(slnCandidate))
+            if (File.Exists(Path.Combine(dir.FullName, "Auralizer.sln")))
             {
                 repoRoot = dir.FullName;
-            }
-
-            if (legacyAssets is null && Directory.Exists(legacyCandidate))
-            {
-                legacyAssets = legacyCandidate;
-                repoRoot ??= dir.FullName;
                 break;
             }
 
@@ -133,16 +182,16 @@ public sealed class AppRuntimeHost : IDisposable
             catalogPath = null;
         }
 
-        string localVisualRooms = Path.Combine(AppContext.BaseDirectory, "assets", "rooms");
-        string? visualRoomsPath = Directory.Exists(localVisualRooms)
-            ? localVisualRooms
+        string localBundledRooms = Path.Combine(AppContext.BaseDirectory, "assets", "rooms");
+        string? bundledRoomsPath = Directory.Exists(localBundledRooms)
+            ? localBundledRooms
             : (repoRoot is not null ? Path.Combine(repoRoot, "assets", "rooms") : null);
-        if (visualRoomsPath is not null && !Directory.Exists(visualRoomsPath))
+        if (bundledRoomsPath is not null && !Directory.Exists(bundledRoomsPath))
         {
-            visualRoomsPath = null;
+            bundledRoomsPath = null;
         }
 
-        return (dataRoot, legacyAssets, catalogPath, visualRoomsPath);
+        return (dataRoot, catalogPath, bundledRoomsPath);
     }
 
     public void Dispose()

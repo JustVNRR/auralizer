@@ -8,6 +8,8 @@ public interface IFilePickerService
 
     Task<string?> PickWavFileAsync();
 
+    Task<string?> PickZipFileAsync();
+
     Task<string?> PickOpenSceneFileAsync();
 
     Task<string?> PickSaveSceneFileAsync(string suggestedFileName = "scene.auralscene.json");
