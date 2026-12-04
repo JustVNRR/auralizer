@@ -6,6 +6,14 @@ Le format repose sur [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), e
 
 ## [Unreleased]
 
+## [1.2.1] - 2026-12-04 — Assets acoustiques, matériaux et HRTF par défaut embarqués
+
+### Corrigé
+- **Assets embarqués & seeding autonome (`assets/rooms/`, `assets/hrtf/`, `LegacyAndPhenicxSeeder`, `Auralizer.UI.csproj`, `publish-win-x64.ps1`)** :
+  - Embarquement des 5 maquettes acoustiques (`Amphitheater.glb`, `BeauxArts.glb`, `Elmia.glb`, `Musikverein.glb`, `Pleyel.glb`), du catalogue des 69 matériaux (`materials.glb`) et du profil HRTF par défaut (`hrtfGardnerDiff.sofa`) directement dans `assets/` et dans le package Windows / Velopack.
+  - Adaptation de `LegacyAndPhenicxSeeder` pour seeder ces salles, matériaux et HRTF sans dépendre de `auralisateur-legacy/`, et validation de leur présence dans `scripts/publish-win-x64.ps1`.
+  - Mise à jour de la documentation (`docs/USER_GUIDE.md`, `README.md`) et des tests (`67/67` sous MTP dont `SeedAsyncFromBundledAssetsSeedsDefaultHrtfMaterialsAndFiveRooms`).
+
 ## [1.2.0] - 2026-12-03 — Installeur Windows Velopack, auto-update et affichage de version
 
 ### Ajouté
@@ -202,7 +210,8 @@ Le format repose sur [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), e
 - Suite C++ (`Auralizer.Native.Tests`) vérifiant les versions ABI du moteur et le chargement dynamique (`LoadLibraryW`) de `reverb_fdn_light.dll`.
 - Suite C# xUnit (`Auralizer.Tests`) vérifiant `Vector3D` et l'interop P/Invoke avec `AuralizerEngine.dll`.
 
-[Unreleased]: https://github.com/JustVNRR/auralizer/compare/v1.2.0...HEAD
+[Unreleased]: https://github.com/JustVNRR/auralizer/compare/v1.2.1...HEAD
+[1.2.1]: https://github.com/JustVNRR/auralizer/compare/v1.2.0...v1.2.1
 [1.2.0]: https://github.com/JustVNRR/auralizer/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/JustVNRR/auralizer/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/JustVNRR/auralizer/compare/v0.7.0...v1.0.0

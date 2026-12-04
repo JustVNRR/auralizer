@@ -83,7 +83,7 @@ Les fichiers audio anéchoïques (`.wav`) ne sont pas versionnés dans le dépô
 
 ## 5. Salles 3D, réverbération et maquette acoustique
 
-* **Salles seedées & import `.glb`** : 6 salles prêtes à l'emploi (`Amphitheater`, `BeauxArts`, `Elmia`, `Musikverein`, `Pleyel`, `Studio`) dotées de maquettes architecturales dédiées (`*_visual.glb`). Vous pouvez également importer vos propres modèles glTF 2.0 dans l'onglet **Salles**.
+* **Salles seedées & import `.glb`** : 5 salles embarquées dans `assets/rooms/` et seedées automatiquement au démarrage (`Amphitheater`, `BeauxArts`, `Elmia`, `Musikverein`, `Pleyel`), chacune dotée de sa maquette acoustique (`<Salle>.glb`), de sa maquette architecturale visuelle (`<Salle>_visual.glb`) et du catalogue des 69 matériaux (`materials.glb`). Vous pouvez également importer vos propres modèles glTF 2.0 dans l'onglet **Salles**.
 * **Vue acoustique (`M`)** : bascule sur le maillage acoustique Embree coloré selon le coefficient d'absorption moyen `α` (`< 0,10`, `0,10–0,25`, `0,25–0,50`, `≥ 0,50`) avec arêtes de surface.
 * **Coupure hors salle** : si l'auditeur sort de l'enveloppe de la salle, le champ direct et la réverbération sont automatiquement coupés jusqu'à son retour à l'intérieur.
 * **Plugins et garde-fou DSP** : choisissez à chaud entre `Steam Audio` (`Hybrid`, `Parametric`, `Convolution`) et `FDN Light` (Sabine/Eyring + FDN 8 canaux). Avec l'**Auto-dégradation** active, `DspLoadGuard` allège automatiquement les paramètres au-delà de 75 % de charge DSP.
@@ -105,7 +105,7 @@ Auralizer n'intègre pas de modeleur 3D : les maquettes visuelles, maquettes aco
 
 Dans l'onglet **Auditeurs** :
 
-* Créez et sélectionnez plusieurs profils d'auditeurs avec leur propre fichier **HRTF `.sofa`** (import personnalisé ou profils présents dans `data/hrtf/`). Les fichiers `.sofa` ne sont pas versionnés dans le dépôt Git (`data/` est ignoré) : seuls le manifeste `assets/hrtf/catalog.json` et le script de téléchargement sont inclus.
+* Créez et sélectionnez plusieurs profils d'auditeurs avec leur propre fichier **HRTF `.sofa`** : le profil par défaut **`hrtfGardnerDiff.sofa`** est embarqué dans `assets/hrtf/` et seedé automatiquement au démarrage, et vous pouvez importer vos propres fichiers `.sofa`. Les jeux **SADIE II** complémentaires sont téléchargés localement dans `data/hrtf/` (`data/` est ignoré par Git).
 * Utilisez le test de localisation **`G / C / D`** (ancré sur la position courante de l'auditeur, réverbération isolée) pour vérifier l'image stéréo/binaurale.
 
 ### Télécharger des profils HRTF libres (`.sofa`)

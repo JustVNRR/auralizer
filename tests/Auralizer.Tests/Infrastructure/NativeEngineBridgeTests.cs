@@ -181,15 +181,10 @@ public sealed class NativeEngineBridgeTests
     [Fact]
     public void RealLegacyMusikvereinAndSofaLoadIntoSteamAudioEmbreeWhenPresent()
     {
-        string? legacyAssets = FindLegacyAssetsDir();
-        if (legacyAssets is null)
-        {
-            return;
-        }
-
-        string sofaPath = Path.Combine(legacyAssets, "hrtf", "hrtfGardnerDiff.sofa");
-        string materialsPath = Path.Combine(legacyAssets, "soundstage", "materials.glb");
-        string roomPath = Path.Combine(legacyAssets, "soundstage", "rooms", "Musikverein.glb");
+        string assetsDir = FindRepoAssetsDir();
+        string sofaPath = Path.Combine(assetsDir, "hrtf", "hrtfGardnerDiff.sofa");
+        string materialsPath = Path.Combine(assetsDir, "rooms", "materials.glb");
+        string roomPath = Path.Combine(assetsDir, "rooms", "Musikverein.glb");
 
         SharpGltfRoomGeometryLoader loader = new();
         IReadOnlyList<AcousticMaterial> materials = loader.LoadMaterialCatalog(materialsPath);
@@ -323,13 +318,14 @@ public sealed class NativeEngineBridgeTests
         return (Math.Sqrt(sumL / frames), Math.Sqrt(sumR / frames));
     }
 
-    private static string? FindLegacyAssetsDir()
+    private static string FindRepoAssetsDir()
     {
         DirectoryInfo? dir = new(AppContext.BaseDirectory);
         while (dir is not null)
         {
-            string candidate = Path.Combine(dir.FullName, "auralisateur-legacy", "assets");
-            if (Directory.Exists(candidate))
+            string candidate = Path.Combine(dir.FullName, "assets");
+            if (Directory.Exists(Path.Combine(candidate, "rooms")) &&
+                Directory.Exists(Path.Combine(candidate, "hrtf")))
             {
                 return candidate;
             }
@@ -337,6 +333,6 @@ public sealed class NativeEngineBridgeTests
             dir = dir.Parent;
         }
 
-        return null;
+        throw new DirectoryNotFoundException("Répertoire 'assets/' introuvable depuis le dossier de test.");
     }
 }

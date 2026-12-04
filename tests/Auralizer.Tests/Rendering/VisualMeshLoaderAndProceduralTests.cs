@@ -47,31 +47,24 @@ public sealed class VisualMeshLoaderAndProceduralTests : IDisposable
     [Fact]
     public void SharpGltfVisualMeshLoaderParsesRealLegacyRoomWhenPresent()
     {
-        string? studioPath = FindLegacyStudioGlb();
-        if (studioPath is null)
-        {
-            return;
-        }
-
+        string roomPath = FindBundledMusikvereinGlb();
         SharpGltfVisualMeshLoader loader = new();
-        VisualMeshData studio = loader.LoadMesh(studioPath);
-        Assert.NotEmpty(studio.SubMeshes);
-        Assert.True(studio.TotalTriangleCount >= 38);
-        Assert.True(studio.Bounds.BoxVolume > 10f);
+        VisualMeshData mesh = loader.LoadMesh(roomPath);
+        Assert.NotEmpty(mesh.SubMeshes);
+        Assert.True(mesh.TotalTriangleCount >= 38);
+        Assert.True(mesh.Bounds.BoxVolume > 10f);
     }
 
-    private static string? FindLegacyStudioGlb()
+    private static string FindBundledMusikvereinGlb()
     {
         DirectoryInfo? dir = new(AppContext.BaseDirectory);
         while (dir is not null)
         {
             string candidate = Path.Combine(
                 dir.FullName,
-                "auralisateur-legacy",
                 "assets",
-                "soundstage",
                 "rooms",
-                "Studio.glb");
+                "Musikverein.glb");
             if (File.Exists(candidate))
             {
                 return candidate;
@@ -80,7 +73,7 @@ public sealed class VisualMeshLoaderAndProceduralTests : IDisposable
             dir = dir.Parent;
         }
 
-        return null;
+        throw new FileNotFoundException("Fichier assets/rooms/Musikverein.glb introuvable.");
     }
 
     [Fact]

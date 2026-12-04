@@ -3,8 +3,8 @@
     "id": "gardner-diff",
     "displayName": "Gardner Diffuse-Field (Legacy)",
     "fileName": "hrtfGardnerDiff.sofa",
-    "sourceKind": "Legacy",
-    "license": "Legacy Auralizator",
+    "sourceKind": "Bundled",
+    "license": "Bundled",
     "downloadUrl": null,
     "isDefault": true
   },

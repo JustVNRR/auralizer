@@ -179,23 +179,20 @@ public sealed class OrchestraPresetAndScenePersistenceTests : IDisposable
         Assert.True(violin.Position.X > oboe.Position.X);
         Assert.True(oboe.Position.X > horn.Position.X);
 
-        string? legacyMusikverein = FindLegacyMusikvereinPath();
-        if (legacyMusikverein is not null)
-        {
-            VisualMeshData visual = new SharpGltfVisualMeshLoader().LoadMesh(legacyMusikverein);
-            float frontStageY = RoomStageResolver.SampleStageFloorY(visual, 11.2f, -8.85f, stage.Center.Y);
-            float rearRiserY = RoomStageResolver.SampleStageFloorY(visual, 6.0f, -8.85f, stage.Center.Y);
-            Assert.InRange(frontStageY, 1.15f, 1.35f);
-            Assert.True(rearRiserY > 1.5f, $"Les gradins arrière doivent être surélevés ({rearRiserY:F2} m).");
-        }
+        string musikvereinPath = FindBundledMusikvereinPath();
+        VisualMeshData visual = new SharpGltfVisualMeshLoader().LoadMesh(musikvereinPath);
+        float frontStageY = RoomStageResolver.SampleStageFloorY(visual, 11.2f, -8.85f, stage.Center.Y);
+        float rearRiserY = RoomStageResolver.SampleStageFloorY(visual, 6.0f, -8.85f, stage.Center.Y);
+        Assert.InRange(frontStageY, 1.15f, 1.35f);
+        Assert.True(rearRiserY > 1.5f, $"Les gradins arrière doivent être surélevés ({rearRiserY:F2} m).");
     }
 
-    private static string? FindLegacyMusikvereinPath()
+    private static string FindBundledMusikvereinPath()
     {
         DirectoryInfo? dir = new(AppContext.BaseDirectory);
         while (dir is not null)
         {
-            string candidate = Path.Combine(dir.FullName, "auralisateur-legacy", "assets", "soundstage", "rooms", "Musikverein.glb");
+            string candidate = Path.Combine(dir.FullName, "assets", "rooms", "Musikverein.glb");
             if (File.Exists(candidate))
             {
                 return candidate;
@@ -204,7 +201,7 @@ public sealed class OrchestraPresetAndScenePersistenceTests : IDisposable
             dir = dir.Parent;
         }
 
-        return null;
+        throw new FileNotFoundException("Fichier assets/rooms/Musikverein.glb introuvable.");
     }
 
     public void Dispose()

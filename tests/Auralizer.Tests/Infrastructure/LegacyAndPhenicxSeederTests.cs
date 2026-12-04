@@ -121,6 +121,82 @@ public sealed class LegacyAndPhenicxSeederTests : IDisposable
         Assert.NotEqual("Studio", onlyRoom.Name);
     }
 
+    [Fact]
+    public async Task SeedAsyncFromBundledAssetsSeedsDefaultHrtfMaterialsAndFiveRooms()
+    {
+        string assetsDir = FindRepoAssetsDirectory();
+        string dataRoot = Path.Combine(_tempDir, "bundled_data");
+        Directory.CreateDirectory(dataRoot);
+        string dbPath = Path.Combine(dataRoot, "auralizer.db");
+
+        DbContextOptions<AuralizerDbContext> options = new DbContextOptionsBuilder<AuralizerDbContext>()
+            .UseSqlite($"Data Source={dbPath}")
+            .Options;
+
+        await using AuralizerDbContext db = new(options);
+        await db.Database.EnsureCreatedAsync();
+
+        LegacyAndPhenicxSeeder seeder = new(
+            new SqliteUserProfileRepository(db),
+            new SqliteAcousticMaterialRepository(db),
+            new SqliteRoomRepository(db),
+            new SqliteAudioSourceRepository(db),
+            new SharpGltfRoomGeometryLoader(),
+            new SofaFileValidator(),
+            new WavMetadataReader());
+
+        SeedOptions seedOptions = new(
+            dataRoot,
+            LegacyAssetsRootPath: null,
+            HrtfCatalogManifestPath: Path.Combine(assetsDir, "hrtf", "catalog.json"),
+            VisualRoomsRootPath: Path.Combine(assetsDir, "rooms"));
+
+        SeedSummary firstRun = await seeder.SeedAsync(seedOptions);
+        SeedSummary secondRun = await seeder.SeedAsync(seedOptions);
+
+        Assert.Equal(1, firstRun.UsersAdded);
+        Assert.Equal(69, firstRun.MaterialsAdded);
+        Assert.Equal(5, firstRun.RoomsAdded);
+        Assert.Equal(0, firstRun.SourcesAdded);
+
+        Assert.Equal(0, secondRun.UsersAdded);
+        Assert.Equal(0, secondRun.MaterialsAdded);
+        Assert.Equal(0, secondRun.RoomsAdded);
+        Assert.Equal(0, secondRun.SourcesAdded);
+
+        UserProfile defaultUser = Assert.Single(await db.UserProfiles.ToListAsync());
+        Assert.True(defaultUser.IsDefault);
+        Assert.True(File.Exists(defaultUser.HrtfFilePath));
+        Assert.Equal("hrtfGardnerDiff.sofa", Path.GetFileName(defaultUser.HrtfFilePath));
+
+        List<Room> rooms = await db.Rooms.ToListAsync();
+        Assert.Equal(5, rooms.Count);
+        foreach (Room room in rooms)
+        {
+            Assert.True(File.Exists(room.AcousticModelPath), $"Maquette acoustique manquante : {room.AcousticModelPath}");
+            Assert.True(File.Exists(room.VisualModelPath), $"Maquette visuelle manquante : {room.VisualModelPath}");
+            Assert.NotEqual(room.AcousticModelPath, room.VisualModelPath);
+        }
+    }
+
+    private static string FindRepoAssetsDirectory()
+    {
+        DirectoryInfo? dir = new(AppContext.BaseDirectory);
+        while (dir is not null)
+        {
+            string candidate = Path.Combine(dir.FullName, "assets");
+            if (Directory.Exists(Path.Combine(candidate, "rooms")) &&
+                Directory.Exists(Path.Combine(candidate, "hrtf")))
+            {
+                return candidate;
+            }
+
+            dir = dir.Parent;
+        }
+
+        throw new DirectoryNotFoundException("Répertoire 'assets/' introuvable depuis le dossier de test.");
+    }
+
     private static void PrepareSyntheticLegacyTree(string legacyRoot, string manifestPath)
     {
         string hrtfDir = Path.Combine(legacyRoot, "hrtf");

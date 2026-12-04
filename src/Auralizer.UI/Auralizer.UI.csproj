@@ -35,6 +35,11 @@
       <Link>assets\hrtf\catalog.json</Link>
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </None>
+    <None Include="..\..\assets\hrtf\*.sofa"
+          Condition="Exists('..\..\assets\hrtf')">
+      <Link>assets\hrtf\%(Filename)%(Extension)</Link>
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
     <None Include="..\..\assets\rooms\*.glb"
           Condition="Exists('..\..\assets\rooms')">
       <Link>assets\rooms\%(Filename)%(Extension)</Link>

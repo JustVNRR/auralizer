@@ -116,6 +116,15 @@ if (Test-Path $catalogSrc) {
     Copy-Item -Path $catalogSrc -Destination (Join-Path $catalogDstDir "catalog.json") -Force
 }
 
+$hrtfAssetsSrc = Join-Path $repoRoot "assets\hrtf"
+if (Test-Path $hrtfAssetsSrc) {
+    $hrtfAssetsDst = Join-Path $OutputDir "assets\hrtf"
+    New-Item -ItemType Directory -Force -Path $hrtfAssetsDst | Out-Null
+    Get-ChildItem -Path $hrtfAssetsSrc -Filter "*.sofa" | ForEach-Object {
+        Copy-Item -Path $_.FullName -Destination (Join-Path $hrtfAssetsDst $_.Name) -Force
+    }
+}
+
 $roomsAssetsSrc = Join-Path $repoRoot "assets\rooms"
 if (Test-Path $roomsAssetsSrc) {
     $roomsAssetsDst = Join-Path $OutputDir "assets\rooms"
@@ -145,6 +154,20 @@ foreach ($p in $expectedPlugins) {
     $pluginPath = Join-Path $pluginsDstDir $p
     if (-not (Test-Path $pluginPath)) {
         throw "Plugin réverbération manquant dans le package : $pluginPath"
+    }
+}
+
+$expectedBundledAssets = @(
+    "assets\hrtf\catalog.json",
+    "assets\hrtf\hrtfGardnerDiff.sofa",
+    "assets\rooms\materials.glb",
+    "assets\rooms\Musikverein.glb",
+    "assets\rooms\Musikverein_visual.glb"
+)
+foreach ($relAsset in $expectedBundledAssets) {
+    $assetPath = Join-Path $OutputDir $relAsset
+    if (-not (Test-Path $assetPath)) {
+        throw "Asset embarqué manquant dans le package : $assetPath"
     }
 }
 

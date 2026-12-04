@@ -38,7 +38,7 @@ L'application associe une interface **Avalonia MVVM** et un viewport **OpenGL (S
 * Test de localisation **G / C / D** ancré sur la position et l'orientation de l'auditeur actif.
 
 ### Acoustique & réverbération modulaire
-* Import et inspection de salles **glTF 2.0 (`.glb`)** avec propriétés matériaux 10 bandes → 3 bandes, plus 6 salles seedées (`Amphitheater`, `BeauxArts`, `Elmia`, `Musikverein`, `Pleyel`, `Studio`). Les maquettes visuelles, acoustiques et modèles 3D de sources sont conçus en amont dans un modeleur externe tel que **Blender** puis exportés en `.glb` *(voir le [Guide utilisateur](docs/USER_GUIDE.md#modélisation-en-amont-blender--glb))*.
+* Import et inspection de salles **glTF 2.0 (`.glb`)** avec propriétés matériaux 10 bandes → 3 bandes, plus **5 salles embarquées et seedées au démarrage** (`Amphitheater`, `BeauxArts`, `Elmia`, `Musikverein`, `Pleyel` — maquettes acoustiques, visuelles et catalogue `materials.glb`). Les maquettes visuelles, acoustiques et modèles 3D de sources sont conçus en amont dans un modeleur externe tel que **Blender** puis exportés en `.glb` *(voir le [Guide utilisateur](docs/USER_GUIDE.md#modélisation-en-amont-blender--glb))*.
 * Maquettes architecturales visuelles dédiées et bascule à chaud vers la **maquette acoustique Embree** (carte d'absorption `α` et arêtes).
 * Plugins de réverbération en ABI C chargés dynamiquement (`plugins/reverb/*.dll`) :
   * **`reverb_steamaudio.dll`** : ray tracing **Intel Embree** + Ambisonics (`Hybrid`, `Parametric`, `Convolution`).
@@ -52,7 +52,7 @@ L'application associe une interface **Avalonia MVVM** et un viewport **OpenGL (S
 * Modèles 3D d'instruments orientés vers le public, étiquettes individuelles par source, avatar binaural et manipulation directe via gizmo `(X, Y, Z)`.
 
 ### Concerts, scènes & export
-* **Catalogue unifié** regroupant les concerts multipistes **PHENICX** (`Mozart` 10 pistes, `Beethoven` 20, `Mahler` 30, `Bruckner` 39) et les sources anéchoïques individuelles *(fichiers `.wav` non inclus dans Git ; voir [Ressources audio externes](#ressources-audio-externes-hrtf--enregistrements-anéchoïques) ou le [Guide utilisateur](docs/USER_GUIDE.md#télécharger-des-fichiers-anéchoïques-libres))*.
+* **Catalogue unifié** regroupant les concerts multipistes **PHENICX** (`Mozart` 10 pistes, `Beethoven` 20, `Mahler` 30, `Bruckner` 39) et les sources anéchoïques individuelles *(fichiers `.wav` non inclus dans Git ; voir [Ressources audio externes](#ressources-audio-externes-hrtf-sadie-ii--enregistrements-anéchoïques) ou le [Guide utilisateur](docs/USER_GUIDE.md#télécharger-des-fichiers-anéchoïques-libres))*.
 * Déploiement automatique sur la scène détectée, chargement asynchrone (curseur sablier + barre de progression) et mixage temps réel (`▶/⏸`, Muet, Solo, Boucle, Gain dB).
 * Sauvegarde/chargement complet de scènes (`.auralscene.json`) et **export WAV binaural *offline*** (48 kHz / 16 bits) sans interrompre l'écoute active.
 
@@ -92,9 +92,9 @@ vstest.console.exe bin\x64\native\Release\Auralizer.Native.Tests.dll /Platform:x
 dotnet test --project tests\Auralizer.Tests\Auralizer.Tests.csproj -c Release -p:Platform=x64 --no-build
 ```
 
-### Ressources audio externes (HRTF & enregistrements anéchoïques)
+### Ressources audio externes (HRTF SADIE II & enregistrements anéchoïques)
 
-Ni les profils **HRTF (`.sofa`)** ni les enregistrements **anéchoïques (`.wav`)** ne sont versionnés dans le dépôt Git (`data/` est ignoré) :
+Le profil HRTF par défaut (`hrtfGardnerDiff.sofa`), les 5 salles (`*.glb` visuels et acoustiques) et `materials.glb` sont embarqués dans `assets/` et seedés automatiquement. En revanche, les jeux HRTF complémentaires et les enregistrements **anéchoïques (`.wav`)** ne sont pas versionnés dans le dépôt Git (`data/` est ignoré) :
 
 * **Profils HRTF SADIE II (`KEMAR D1`, `Neumann KU100 D2`)** *(optionnel)* :
 
@@ -147,8 +147,8 @@ auralizer/
 ├── Auralizer.sln                       # Solution Visual Studio unifiée (.csproj + .vcxproj)
 ├── assets/
 │   ├── auralizer-logo.png              # Logo de l'application
-│   ├── hrtf/                           # Manifeste catalogue HRTF (.sofa)
-│   └── rooms/                          # Maquettes architecturales visuelles (*_visual.glb)
+│   ├── hrtf/                           # Manifeste catalogue.json + HRTF par défaut (hrtfGardnerDiff.sofa)
+│   └── rooms/                          # 5 salles (acoustiques *.glb + visuelles *_visual.glb) & materials.glb
 ├── bin/                                # Dossier unique des sorties de build (ignoré par Git)
 │   ├── x64/native/<Config>/            # DLLs C++20 (AuralizerEngine.dll, plugins/reverb/*.dll, tests)
 │   ├── x64/<Projet>/<config>/          # Binaires .NET 10 (net10.0, UI, Tests)

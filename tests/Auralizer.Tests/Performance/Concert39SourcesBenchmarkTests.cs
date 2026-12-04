@@ -43,13 +43,13 @@ public sealed class Concert39SourcesBenchmarkTests : IDisposable
         AcousticRoomGeometry geometry;
         IReadOnlyList<AcousticMaterial> materials;
 
-        string? legacyAssets = FindLegacyAssetsDirectory();
-        if (legacyAssets is not null &&
-            File.Exists(Path.Combine(legacyAssets, "soundstage", "rooms", "Musikverein.glb")) &&
-            File.Exists(Path.Combine(legacyAssets, "soundstage", "materials.glb")))
+        string? assetsDir = FindRepoAssetsDirectory();
+        if (assetsDir is not null &&
+            File.Exists(Path.Combine(assetsDir, "rooms", "Musikverein.glb")) &&
+            File.Exists(Path.Combine(assetsDir, "rooms", "materials.glb")))
         {
-            geometry = gltfLoader.LoadRoomGeometry(Path.Combine(legacyAssets, "soundstage", "rooms", "Musikverein.glb"));
-            materials = gltfLoader.LoadMaterialCatalog(Path.Combine(legacyAssets, "soundstage", "materials.glb"));
+            geometry = gltfLoader.LoadRoomGeometry(Path.Combine(assetsDir, "rooms", "Musikverein.glb"));
+            materials = gltfLoader.LoadMaterialCatalog(Path.Combine(assetsDir, "rooms", "materials.glb"));
         }
         else
         {
@@ -142,13 +142,13 @@ public sealed class Concert39SourcesBenchmarkTests : IDisposable
         Assert.Equal(39u, engineStats.PlayingVoices);
     }
 
-    private static string? FindLegacyAssetsDirectory()
+    private static string? FindRepoAssetsDirectory()
     {
         DirectoryInfo? dir = new(AppContext.BaseDirectory);
         while (dir is not null)
         {
-            string candidate = Path.Combine(dir.FullName, "auralisateur-legacy", "assets");
-            if (Directory.Exists(candidate))
+            string candidate = Path.Combine(dir.FullName, "assets");
+            if (Directory.Exists(Path.Combine(candidate, "rooms")))
             {
                 return candidate;
             }
